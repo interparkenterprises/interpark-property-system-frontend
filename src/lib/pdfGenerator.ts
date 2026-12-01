@@ -657,6 +657,18 @@ export const generateBillInvoiceReportPDF = async (
 // ============================================
 // COMPREHENSIVE REPORT PDF GENERATION
 // ============================================
+
+// Helper: map an invoice/payment status to a display color
+const getStatusColor = (status?: string | null): [number, number, number] => {
+  switch (status) {
+    case 'PAID': return [34, 197, 94];    // green
+    case 'PARTIAL': return [245, 158, 11]; // amber
+    case 'OVERDUE': return [239, 68, 68];  // red
+    case 'UNPAID': return [239, 68, 68];   // red
+    default: return [107, 114, 128];       // gray
+  }
+};
+
 export const generateComprehensiveReportPDF = async (
   tenant: Tenant,
   paymentReports: PaymentReport[],
@@ -669,12 +681,148 @@ export const generateComprehensiveReportPDF = async (
   const margin = 15;
   let yPosition = 20;
 
+  // =========================================================
+  //  MERGED DATA MODEL — invoices are now AUTHORITATIVE.
+  //
+  // Previously the rent table was built from paymentReports only
+  // and invoices were used just to look up an invoice number.
+  // An UNPAID invoice (paymentReportId: null) never appeared and
+  // its balance was missing from the summary. Now EVERY invoice
+  // is included, and payment reports are only used for periods
+  // that have no invoice record (orphans) — exactly once.
+  // =========================================================
+  const allInvoices: Invoice[] = invoices ?? [];
+
+  // Diagnostics: if UNPAID count is 0 but the tenant owes rent,
+  // the caller passed a filtered invoice list (e.g. only invoices
+  // with a linked payment report) — fix the fetch, not this file.
+  const unpaidCount = allInvoices.filter((i) => i.status === 'UNPAID').length;
+  const partialCount = allInvoices.filter((i) => i.status === 'PARTIAL').length;
+  console.log(
+    `[ComprehensiveReport] tenant=${tenant.fullName} | invoices received: ${allInvoices.length} ` +
+      `(UNPAID=${unpaidCount}, PARTIAL=${partialCount}) | paymentReports received: ${paymentReports.length} | ` +
+      `billInvoices received: ${billInvoices.length}`
+  );
+  if (unpaidCount === 0) {
+    console.warn(
+      '[ComprehensiveReport] ⚠ No UNPAID invoices were passed in. ' +
+        'If the tenant owes rent, the caller is likely fetching only invoices linked to payment reports — ' +
+        'fetch ALL invoices for the tenant instead (limit: 1000).'
+    );
+  }
+
+  //  FIX 1: DEDUPE — payment reports already linked to an invoice
+  // via invoice.paymentReportId must NOT be rendered/counted twice.
+  const linkedReportIds = new Set<string>(
+    allInvoices
+      .map((i) => i.paymentReportId)
+      .filter((id): id is string => Boolean(id))
+  );
+  const orphanReports = paymentReports.filter((r) => !linkedReportIds.has(r.id));
+
+  interface RentRow {
+    period: string;
+    invoiceNo: string;
+    issueDate: string | null;
+    datePaid: string | null;
+    rent: number;
+    serviceCharge: number | null;
+    vat: number | null;
+    totalDue: number;
+    amountPaid: number;
+    arrears: number;
+    status: string;
+    sortDate: number;
+  }
+
+  const rentRows: RentRow[] = [
+    // Orphan payment reports: periods with no invoice record
+    ...orphanReports.map((r) => ({
+      period: new Date(r.paymentPeriod).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }),
+      invoiceNo: '-',
+      issueDate: null as string | null,
+      datePaid: r.datePaid ? new Date(r.datePaid).toLocaleDateString() : null,
+      rent: r.rent,
+      serviceCharge: (r.serviceCharge ?? null) as number | null,
+      vat: (r.vat ?? null) as number | null,
+      totalDue: r.totalDue,
+      amountPaid: r.amountPaid,
+      arrears: r.arrears,
+      status: r.status,
+      sortDate: new Date(r.paymentPeriod).getTime() || 0,
+    })),
+    //  FIX 2: EVERY invoice is included — including UNPAID
+    // invoices with paymentReportId: null. Arrears come from
+    // invoice.balance, so PARTIAL shows only what is left.
+    ...allInvoices.map((i) => {
+      const paidDate =
+        i.status === 'PAID' || Number(i.amountPaid ?? 0) > 0
+          ? (((i as any).updatedAt ?? i.issueDate) as string | Date | null | undefined)
+          : null;
+      return {
+        period:
+          i.paymentPeriod ||
+          (i.issueDate ? new Date(i.issueDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) : '-'),
+        invoiceNo: i.invoiceNumber ?? '-',
+        issueDate: i.issueDate ? new Date(i.issueDate).toLocaleDateString() : null,
+        datePaid: paidDate ? new Date(paidDate).toLocaleDateString() : null,
+        rent: i.rent,
+        serviceCharge: (i.serviceCharge ?? null) as number | null,
+        vat: (i.vat ?? null) as number | null,
+        totalDue: i.totalDue,
+        amountPaid: i.amountPaid,
+        arrears: i.balance,
+        status: i.status,
+        sortDate: i.issueDate ? new Date(i.issueDate).getTime() : 0,
+      };
+    }),
+  ].sort((a, b) => b.sortDate - a.sortDate);
+
+  // =========================================================
+  // FIX 3: CORRECT TOTALS (no double-counting, UNPAID included)
+  //
+  // Rent totals are summed DIRECTLY from every invoice record:
+  //   totalDue  -> what was billed
+  //   amountPaid-> what was received
+  //   balance   -> what is still owed (UNPAID = full amount,
+  //                PARTIAL = remaining amount)
+  // Orphan payment reports are then added on top, exactly once.
+  // =========================================================
+  let rentTotal = 0;
+  let rentPaid = 0;
+  let rentArrears = 0;
+  for (const inv of allInvoices) {
+    rentTotal += Number(inv.totalDue ?? 0);
+    rentPaid += Number(inv.amountPaid ?? 0);
+    rentArrears += Number(inv.balance ?? 0);
+  }
+  for (const r of orphanReports) {
+    rentTotal += Number(r.totalDue ?? 0);
+    rentPaid += Number(r.amountPaid ?? 0);
+    rentArrears += Number(r.arrears ?? 0);
+  }
+
+  // Bill totals — summed directly from every bill invoice so
+  // unpaid/partial bills are always reflected in the balance.
+  let billsTotal = 0;
+  let billsPaid = 0;
+  let billsBalance = 0;
+  for (const b of billInvoices) {
+    billsTotal += Number(b.grandTotal ?? 0);
+    billsPaid += Number(b.amountPaid ?? 0);
+    billsBalance += Number(b.balance ?? 0);
+  }
+
+  const overallTotal = rentTotal + billsTotal;
+  const overallPaid = rentPaid + billsPaid;
+  const overallBalance = rentArrears + billsBalance;
+
   try {
     // Add company header
     pdf.setFontSize(16);
     pdf.setFont('helvetica', 'bold');
     pdf.text(companyInfo.name, pageWidth / 2, yPosition, { align: 'center' });
-    
+
     yPosition += 15;
 
     // Title
@@ -701,39 +849,39 @@ export const generateComprehensiveReportPDF = async (
     // Tenant Information Box
     pdf.setFillColor(240, 240, 240);
     pdf.rect(margin, yPosition, pageWidth - (margin * 2), 40, 'F');
-    
+
     pdf.setFontSize(12);
     pdf.setFont('helvetica', 'bold');
     pdf.text('TENANT INFORMATION', margin + 5, yPosition + 8);
-    
+
     pdf.setFontSize(10);
     pdf.setFont('helvetica', 'normal');
     let infoY = yPosition + 15;
-    
+
     pdf.setFont('helvetica', 'bold');
     pdf.text('Name:', margin + 5, infoY);
     pdf.setFont('helvetica', 'normal');
     pdf.text(tenant.fullName, margin + 25, infoY);
-    
+
     if (tenant.KRAPin) {
       pdf.setFont('helvetica', 'bold');
       pdf.text('KRA PIN:', pageWidth - 100, infoY);
       pdf.setFont('helvetica', 'normal');
       pdf.text(tenant.KRAPin, pageWidth - 70, infoY);
     }
-    
+
     infoY += 7;
     pdf.setFont('helvetica', 'bold');
     pdf.text('Contact:', margin + 5, infoY);
     pdf.setFont('helvetica', 'normal');
     pdf.text(tenant.contact || 'N/A', margin + 30, infoY);
-    
+
     infoY += 7;
     pdf.setFont('helvetica', 'bold');
     pdf.text('Unit:', margin + 5, infoY);
     pdf.setFont('helvetica', 'normal');
     pdf.text(tenant.unit?.type || 'N/A', margin + 25, infoY);
-    
+
     pdf.setFont('helvetica', 'bold');
     pdf.text('Monthly Rent:', pageWidth - 100, infoY);
     pdf.setFont('helvetica', 'normal');
@@ -747,27 +895,20 @@ export const generateComprehensiveReportPDF = async (
     pdf.text('RENT PAYMENT HISTORY', margin, yPosition);
     yPosition += 8;
 
-    if (paymentReports.length > 0) {
-      const rentTableData = paymentReports.map((report) => {
-        const relatedInvoice = invoices?.find(inv => 
-          inv.totalDue === report.totalDue && 
-          inv.amountPaid === report.amountPaid
-        );
-
-        return [
-          new Date(report.paymentPeriod).toLocaleDateString('en-US', { year: 'numeric', month: 'short' }),
-          relatedInvoice ? relatedInvoice.invoiceNumber : '-',
-          relatedInvoice ? new Date(relatedInvoice.issueDate).toLocaleDateString() : '-',
-          new Date(report.datePaid).toLocaleDateString(),
-          `Ksh ${report.rent.toLocaleString()}`,
-          report.serviceCharge ? `Ksh ${report.serviceCharge.toLocaleString()}` : '-',
-          report.vat ? `Ksh ${report.vat.toLocaleString()}` : '-',
-          `Ksh ${report.totalDue.toLocaleString()}`,
-          `Ksh ${report.amountPaid.toLocaleString()}`,
-          `Ksh ${report.arrears.toLocaleString()}`,
-          report.status,
-        ];
-      });
+    if (rentRows.length > 0) {
+      const rentTableData = rentRows.map((row) => [
+        row.period,
+        row.invoiceNo,
+        row.issueDate ?? '-',
+        row.datePaid ?? '-',
+        `Ksh ${row.rent.toLocaleString()}`,
+        row.serviceCharge ? `Ksh ${row.serviceCharge.toLocaleString()}` : '-',
+        row.vat ? `Ksh ${row.vat.toLocaleString()}` : '-',
+        `Ksh ${row.totalDue.toLocaleString()}`,
+        `Ksh ${row.amountPaid.toLocaleString()}`,
+        `Ksh ${row.arrears.toLocaleString()}`,
+        row.status,
+      ]);
 
       autoTable(pdf, {
         startY: yPosition,
@@ -816,6 +957,22 @@ export const generateComprehensiveReportPDF = async (
         },
         margin: { top: yPosition, left: margin, right: margin },
         tableWidth: pageWidth - (margin * 2),
+        didParseCell: function (data: any) {
+          if (data.section === 'body' && data.column.index === 10) {
+            // Status column — color-coded by status
+            const statusText = getCellText(data.cell).trim();
+            data.cell.styles.textColor = getStatusColor(statusText);
+            data.cell.styles.fontStyle = 'bold';
+          }
+          if (data.section === 'body' && data.column.index === 9) {
+            // Arrears column — red when there is an outstanding balance
+            const arrearsValue = extractNumericValue(getCellText(data.cell));
+            if (arrearsValue > 0) {
+              data.cell.styles.textColor = [220, 38, 38];
+              data.cell.styles.fontStyle = 'bold';
+            }
+          }
+        },
         didDrawPage: function (data: any) {
           if (data.cursor && data.cursor.y > pageHeight - 80) {
             pdf.addPage();
@@ -837,12 +994,12 @@ export const generateComprehensiveReportPDF = async (
     const spaceNeededForBillTable = billInvoices.length > 0 ? Math.min(billInvoices.length * 8 + 30, 150) : 20;
     const spaceNeededForSummary = 60;
     const totalSpaceNeeded = spaceNeededForBillTitle + spaceNeededForBillTable + spaceNeededForSummary;
-    
+
     if (yPosition + totalSpaceNeeded > pageHeight - 40) {
       pdf.addPage();
       yPosition = margin;
     }
-    
+
     pdf.setFontSize(14);
     pdf.setFont('helvetica', 'bold');
     pdf.text('BILL PAYMENT HISTORY', margin, yPosition);
@@ -932,28 +1089,16 @@ export const generateComprehensiveReportPDF = async (
       pdf.addPage();
       yPosition = margin;
     }
-    
+
     pdf.setFontSize(14);
     pdf.setFont('helvetica', 'bold');
     pdf.text('COMPREHENSIVE SUMMARY', margin, yPosition);
     yPosition += 8;
 
-    // Calculate totals using consolidated data
-    const rentSummary = consolidatePaymentReports(paymentReports);
-    const billSummary = consolidateBillInvoices(billInvoices);
-
-    const rentTotal = rentSummary.consolidatedTotalDue;
-    const rentPaid = rentSummary.totalPaidAll;
-    const rentArrears = rentSummary.consolidatedArrears;
-
-    const billsTotal = billSummary.grandTotal;
-    const billsPaid = billSummary.totalPaid;
-    const billsBalance = billSummary.totalBalance;
-
-    const overallTotal = rentTotal + billsTotal;
-    const overallPaid = rentPaid + billsPaid;
-    const overallBalance = rentArrears + billsBalance;
-
+    // FIX 3 (continued): the summary now uses the invoice-based
+    // totals computed above instead of consolidatePaymentReports(),
+    // which only saw paid/partial periods and missed UNPAID invoices
+    // entirely.
     const summaryData = [
       ['RENT', `Ksh ${rentTotal.toLocaleString()}`, `Ksh ${rentPaid.toLocaleString()}`, `Ksh ${rentArrears.toLocaleString()}`],
       ['BILLS', `Ksh ${billsTotal.toLocaleString()}`, `Ksh ${billsPaid.toLocaleString()}`, `Ksh ${billsBalance.toLocaleString()}`],
@@ -1005,17 +1150,52 @@ export const generateComprehensiveReportPDF = async (
       tableWidth: pageWidth - (margin * 2),
     });
 
-    yPosition = (pdf as any).lastAutoTable.finalY + 20;
+    yPosition = (pdf as any).lastAutoTable.finalY + 15;
+
+    // =========================================================
+    //  FIX 4: "TOTAL AMOUNT NOW OWED" callout box — the full
+    // outstanding rent + bills balance (UNPAID + PARTIAL included).
+    // =========================================================
+    if (yPosition + 35 > pageHeight - 45) {
+      pdf.addPage();
+      yPosition = margin;
+    }
+
+    pdf.setDrawColor(220, 38, 38);
+    pdf.setLineWidth(0.8);
+    pdf.rect(margin, yPosition, pageWidth - margin * 2, 26);
+
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(220, 38, 38);
+    pdf.text('TOTAL AMOUNT NOW OWED (RENT + BILLS)', pageWidth / 2, yPosition + 9, { align: 'center' });
+
+    pdf.setFontSize(16);
+    pdf.text(
+      `Ksh ${overallBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      pageWidth / 2,
+      yPosition + 19,
+      { align: 'center' }
+    );
+    pdf.setTextColor(0, 0, 0);
+    pdf.setFontSize(7);
+    pdf.setFont('helvetica', 'normal');
+    pdf.text(
+      `Includes all unpaid and partially-paid rent invoices and utility bills as at ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}.`,
+      pageWidth / 2,
+      yPosition + 25,
+      { align: 'center' }
+    );
 
     // === ADD FOOTER ===
     const addFooter = (currentPdf: jsPDF) => {
       const currentPage = currentPdf.internal.pages.length;
       currentPdf.setPage(currentPage);
-      
+
       const footerY = pageHeight - 20;
       currentPdf.setDrawColor(200, 200, 200);
       currentPdf.line(margin, footerY - 25, pageWidth - margin, footerY - 25);
-      
+
       currentPdf.setFontSize(9);
       currentPdf.setFont('helvetica', 'normal');
       currentPdf.text(
@@ -1040,7 +1220,7 @@ export const generateComprehensiveReportPDF = async (
     };
 
     addFooter(pdf);
-    
+
     const fileName = `Comprehensive_Report_${tenant.fullName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
     pdf.save(fileName);
   } catch (error) {
