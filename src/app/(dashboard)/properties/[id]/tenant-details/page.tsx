@@ -1,12 +1,13 @@
 'use client';
+
 import { WhatsAppSendButton } from '@/components/tenant/WhatsAppSendButton';
 import { useEffect, useState, useCallback, useMemo, JSX } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
-import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, DemandLetterStatus, CreatePaymentReportRequest, FreezeTenantRequest, UnfreezeTenantRequest, TenantFreezeHistoryResponse, FreezeSummary } from '@/types';
-import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI } from '@/lib/api';
+import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, DemandLetterStatus, CreatePaymentReportRequest, FreezeTenantRequest, UnfreezeTenantRequest, TenantFreezeHistoryResponse, FreezeSummary, User } from '@/types';
+import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI, authAPI } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Dialog,  DialogContent,  DialogDescription,  DialogFooter,  DialogHeader,  DialogTitle,} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,19 +21,73 @@ import { useGlobalPermissions } from '@/app/providers/PermissionsProvider';
 import { PermissionCode } from '@/types';
 import { AttachmentSection } from '@/components/tenant/AttachmentSection';
 
+type InviteResult = Awaited<ReturnType<typeof authAPI.invitePortalUser>>;
+type ResendResult = Awaited<ReturnType<typeof authAPI.resendInvitation>>;
+
+type PortalState =
+  | 'NOT_INVITED'
+  | 'PENDING_INVITATION'
+  | 'ACTIVE'
+  | 'SUSPENDED'
+  | 'DISABLED'
+  | 'UNKNOWN';
+
+function derivePortalState(user: User | null): PortalState {
+  if (!user) return 'NOT_INVITED';
+  switch (user.accountStatus) {
+    case 'PENDING_INVITATION':
+      return 'PENDING_INVITATION';
+    case 'ACTIVE':
+      return 'ACTIVE';
+    case 'SUSPENDED':
+      return 'SUSPENDED';
+    case 'DISABLED':
+      return 'DISABLED';
+    default:
+      return 'UNKNOWN';
+  }
+}
+
+const PORTAL_STATUS_BADGE: Record<PortalState, { label: string; className: string }> = {
+  NOT_INVITED: {
+    label: 'Not Invited',
+    className: 'bg-gray-100 text-gray-700',
+  },
+  PENDING_INVITATION: {
+    label: 'Pending Invite',
+    className: 'bg-amber-100 text-amber-800',
+  },
+  ACTIVE: {
+    label: 'Invited',
+    className: 'bg-green-100 text-green-800',
+  },
+  SUSPENDED: {
+    label: 'Suspended',
+    className: 'bg-red-100 text-red-800',
+  },
+  DISABLED: {
+    label: 'Disabled',
+    className: 'bg-gray-200 text-gray-800',
+  },
+  UNKNOWN: {
+    label: 'Unknown',
+    className: 'bg-gray-100 text-gray-700',
+  },
+};
+
 export default function TenantDetailPage() {
   const params = useParams();
   const router = useRouter();
-  
+
   // Permission hooks - using the centralized permission system
-  const { 
+  const {
     permissions,
-    isAdmin, 
+    isAdmin,
     isManager,
     hasPermission,
     canAccessModule,
   } = useGlobalPermissions();
-  
+
   // ==============================================
   // PAGE ACCESS PERMISSION CHECK
   // ==============================================
@@ -64,27 +119,24 @@ export default function TenantDetailPage() {
       router.push('/unauthorized');
     }
   }, [canAccessTenantDetailsPage, router]);
-  
+
   // ==============================================
   // PERMISSION CHECKS FOR SPECIFIC FEATURES
   // ADMIN and MANAGER have full access
   // USER has limited access based on their permissions
   // Using centralized permission checks
   // ==============================================
-  
-  const canViewInvoices = isAdmin || isManager || 
+  const canViewInvoices = isAdmin || isManager ||
     hasPermission(PermissionCode.VIEW_INVOICES) ||
     hasPermission(PermissionCode.CREATE_INVOICES) ||
     hasPermission(PermissionCode.DOWNLOAD_INVOICES);
-    
   const canCreateInvoices = isAdmin || isManager || hasPermission(PermissionCode.CREATE_INVOICES);
   const canDeleteInvoices = isAdmin || isManager || hasPermission(PermissionCode.DELETE_INVOICES);
   const canDownloadInvoices = isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_INVOICES);
-  
+
   const canViewPayments = isAdmin || isManager ||
     hasPermission(PermissionCode.VIEW_PAYMENT_REPORTS) ||
     hasPermission(PermissionCode.RECORD_PAYMENTS);
-    
   const canCreatePayments = isAdmin || isManager || hasPermission(PermissionCode.RECORD_PAYMENTS);
   const canDeletePayments = isAdmin || isManager || hasPermission(PermissionCode.DELETE_PAYMENT_RECORDS);
 
@@ -108,17 +160,16 @@ export default function TenantDetailPage() {
     isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_BILL_REPORT);
 
   const canCreateBillInvoices = isAdmin || isManager || hasPermission(PermissionCode.CREATE_BILL_INVOICE);
-  
+
   const canViewDemandLetters = isAdmin || isManager ||
     hasPermission(PermissionCode.VIEW_DEMAND_LETTERS) ||
     hasPermission(PermissionCode.SEND_DEMAND_LETTERS) ||
     hasPermission(PermissionCode.AUTO_GENERATE_DEMAND_LETTER) ||
     hasPermission(PermissionCode.DOWNLOAD_DEMAND_LETTER);
-    
   const canCreateDemandLetters = isAdmin || isManager ||
     hasPermission(PermissionCode.CREATE_DEMAND_LETTER) ||
     hasPermission(PermissionCode.AUTO_GENERATE_DEMAND_LETTER);
-  
+
   const canViewOverdueInvoices = isAdmin || isManager || hasPermission(PermissionCode.VIEW_OVERDUE_INVOICES);
 
   // Aggregated comprehensive report PDF — new permission.
@@ -127,14 +178,14 @@ export default function TenantDetailPage() {
   const canDownloadComprehensiveReport =
     isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT);
   const canViewComprehensiveReport = canDownloadComprehensiveReport;
-  
+
   // Also check module-level permissions from the centralized system
   const canAccessTenantsModule = canAccessModule('tenants');
   const canAccessInvoicesModule = canAccessModule('invoices');
   const canAccessPaymentsModule = canAccessModule('payments');
   const canAccessBillInvoicesModule = canAccessModule('billInvoices');
   const canAccessDemandLettersModule = canAccessModule('demandLetters');
-  
+
   // State declarations
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -197,25 +248,18 @@ export default function TenantDetailPage() {
   const [freezeHistory, setFreezeHistory] = useState<TenantFreezeHistoryResponse['data'] | null>(null);
 
   // Whether the tenant is currently frozen (rent accrual paused).
-// ==============================================
-  // TENANT FREEZE STATE
-  // ==============================================
   const isTenantFrozen = useMemo(() => {
     if (!tenant) return false;
-    
     // 1. Check root level (Prisma model field)
     if (typeof tenant.isFrozen === 'boolean') return tenant.isFrozen;
-    
     // 2. Check statusInfo (from getTenant backend response)
     if (typeof (tenant as any).statusInfo?.isFrozen === 'boolean') {
       return (tenant as any).statusInfo.isFrozen;
     }
-    
     // 3. Check lifecycle (from backend response)
-   /* if (typeof tenant.lifecycle?.isFrozen === 'boolean') {
+    /* if (typeof tenant.lifecycle?.isFrozen === 'boolean') {
       return tenant.lifecycle.isFrozen;
-    }*/
-    
+    } */
     // 4. Fallback: Check freeze periods for any active/open freeze
     const periods = tenant.freezePeriods || [];
     const now = new Date();
@@ -250,14 +294,13 @@ export default function TenantDetailPage() {
   }, [isTenantFrozen, freezeHistory, tenant]);
 
   const canRecordPaymentForTenant = canCreatePayments && (!isTenantFrozen || preFreezeBalance > 0);
-
   const effectivePaymentCap = isTenantFrozen ? preFreezeBalance : Infinity;
 
   const [invoiceForm, setInvoiceForm] = useState({
     dueDate: '',
     notes: '',
   });
-  
+
   const [paymentForm, setPaymentForm] = useState({
     paymentPeriod: '',
     datePaid: new Date().toISOString().split('T')[0],
@@ -270,6 +313,7 @@ export default function TenantDetailPage() {
     dueDate: '',
     notes: '',
   });
+
   const [demandLetterForm, setDemandLetterForm] = useState({
     demandPeriod: '',
     notes: '',
@@ -292,7 +336,6 @@ export default function TenantDetailPage() {
         console.error('Error fetching freeze history:', error);
       }
     };
-
     fetchFreezeHistory();
   }, [tenantId, canFreezeTenant, isTenantFrozen]);
 
@@ -324,7 +367,6 @@ export default function TenantDetailPage() {
         setPaymentPreview(null);
         return;
       }
-
       try {
         setCalculatingPreview(true);
         const preview = await paymentsAPI.previewPayment(tenantId);
@@ -335,7 +377,6 @@ export default function TenantDetailPage() {
         setCalculatingPreview(false);
       }
     };
-
     const timeoutId = setTimeout(fetchPreview, 500);
     return () => clearTimeout(timeoutId);
   }, [paymentForm.amountPaid, tenantId]);
@@ -368,11 +409,9 @@ export default function TenantDetailPage() {
   const getCurrentQuarter = (tenantStartDate?: string) => {
     const now = new Date();
     const startDate = tenantStartDate ? new Date(tenantStartDate) : now;
-    
     // Calculate months from start date
-    const monthsDiff = (now.getFullYear() - startDate.getFullYear()) * 12 + 
-                      (now.getMonth() - startDate.getMonth());
-    
+    const monthsDiff = (now.getFullYear() - startDate.getFullYear()) * 12 +
+      (now.getMonth() - startDate.getMonth());
     // Determine which quarter we're in based on months since start
     const quarterIndex = Math.floor(monthsDiff / 3);
     return {
@@ -388,16 +427,12 @@ export default function TenantDetailPage() {
     const quarterNum = parseInt(quarter.replace('Q', ''));
     const startMonth = baseDate.getMonth();
     const year = baseDate.getFullYear();
-    
     // Calculate the actual start month for this quarter
     const quarterStartMonth = (startMonth + (quarterNum - 1) * 3) % 12;
     const quarterEndMonth = (startMonth + quarterNum * 3 - 1) % 12;
-    
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    
     // Calculate year offset
     const yearOffset = Math.floor((startMonth + (quarterNum - 1) * 3) / 12);
-    
     return {
       startMonth: monthNames[quarterStartMonth],
       endMonth: monthNames[quarterEndMonth],
@@ -410,16 +445,12 @@ export default function TenantDetailPage() {
   const getQuarterPeriods = (tenantStartDate: string, numQuarters: number = 8) => {
     const startDate = new Date(tenantStartDate);
     const periods = [];
-    
     for (let i = 0; i < numQuarters; i++) {
       const quarterStart = new Date(startDate);
       quarterStart.setMonth(startDate.getMonth() + (i * 3));
-      
       const quarterEnd = new Date(startDate);
       quarterEnd.setMonth(startDate.getMonth() + ((i + 1) * 3) - 1);
-      
       const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      
       periods.push({
         quarter: `Q${i + 1}`,
         startMonth: monthNames[quarterStart.getMonth()],
@@ -432,7 +463,6 @@ export default function TenantDetailPage() {
         value: `${quarterStart.getFullYear()}-Q${i + 1}`
       });
     }
-    
     return periods;
   };
 
@@ -440,15 +470,12 @@ export default function TenantDetailPage() {
     const startDate = new Date(tenantStartDate);
     const periods = [];
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    
     for (let i = 0; i < numYears; i++) {
       const yearStart = new Date(startDate);
       yearStart.setFullYear(startDate.getFullYear() + i);
-      
       const yearEnd = new Date(startDate);
       yearEnd.setFullYear(startDate.getFullYear() + i + 1);
       yearEnd.setMonth(yearEnd.getMonth() - 1);
-      
       periods.push({
         year: yearStart.getFullYear(),
         display: `${monthNames[yearStart.getMonth()]} ${yearStart.getFullYear()} - ${monthNames[yearEnd.getMonth()]} ${yearEnd.getFullYear()}`,
@@ -457,19 +484,17 @@ export default function TenantDetailPage() {
         value: yearStart.getFullYear().toString()
       });
     }
-    
     return periods;
   };
 
   const getCurrentPeriod = (tenantStartDate: string, paymentPolicy: string) => {
     const now = new Date();
     const startDate = new Date(tenantStartDate);
-    
     if (paymentPolicy === 'MONTHLY') {
       return now.toISOString().slice(0, 7); // YYYY-MM
     } else if (paymentPolicy === 'QUARTERLY') {
-      const monthsDiff = (now.getFullYear() - startDate.getFullYear()) * 12 + 
-                        (now.getMonth() - startDate.getMonth());
+      const monthsDiff = (now.getFullYear() - startDate.getFullYear()) * 12 +
+        (now.getMonth() - startDate.getMonth());
       const quarterIndex = Math.floor(monthsDiff / 3);
       const yearOffset = Math.floor((startDate.getMonth() + quarterIndex * 3) / 12);
       const year = startDate.getFullYear() + yearOffset;
@@ -481,7 +506,6 @@ export default function TenantDetailPage() {
       const yearOffset = now >= currentYearAnniversary ? 0 : 1;
       return (now.getFullYear() - yearOffset).toString();
     }
-    
     return '';
   };
 
@@ -501,13 +525,11 @@ export default function TenantDetailPage() {
     if (!tenant) return;
     try {
       setFreezeSubmitting(true);
-      
       if (freezeAction === 'freeze') {
         const payload: FreezeTenantRequest = {};
         if (freezeStartDate) payload.freezeStartDate = freezeStartDate;
         if (freezeEndDate) payload.freezeEndDate = freezeEndDate;
         if (freezeReason.trim()) payload.reason = freezeReason.trim();
-        
         const response = await tenantsAPI.freeze(tenantId, payload);
         toast.success(response.message || 'Tenant frozen successfully. Rent accrual paused.');
         setTenant(response.data.tenant);
@@ -515,21 +537,17 @@ export default function TenantDetailPage() {
         const payload: UnfreezeTenantRequest = {};
         if (unfreezeDate) payload.unfreezeDate = unfreezeDate;
         if (freezeReason.trim()) payload.reason = freezeReason.trim();
-        
         const response = await tenantsAPI.unfreeze(tenantId, payload);
         toast.success(response.message || 'Tenant unfrozen successfully. Rent accrual resumed.');
         setTenant(response.data.tenant);
       }
-      
       setFreezeDialogOpen(false);
-      
-      // 🚨 CRITICAL FIX: Refetch the tenant to ensure all derived states 
+      // 🚨 CRITICAL FIX: Refetch the tenant to ensure all derived states
       // (like paymentSummary.status, lifecycle, and isFrozen) are perfectly in sync.
       await fetchTenant();
       fetchInvoices();
       fetchOutstandingInvoices();
       fetchPaymentReports(); // Refresh payment reports to update "FROZEN" status to "UP_TO_DATE"
-      
     } catch (error: any) {
       console.error('Error toggling tenant freeze:', error);
       toast.error(error.message || 'Failed to update tenant freeze status');
@@ -538,10 +556,150 @@ export default function TenantDetailPage() {
     }
   };
 
+  // ==============================================
+  // TENANT PORTAL ACCOUNT (ported from landlords/[id]/page.tsx)
+  // RESTRICTED: ADMIN / MANAGER ONLY
+  // ==============================================
+  const canInvite = isAdmin || isManager;
+
+  // Linked portal user (source of truth for the account buttons)
+  const [portalUser, setPortalUser] = useState<User | null>(null);
+
+  // Action state
+  const [portalActing, setPortalActing] = useState<
+    null | 'invite' | 'resend' | 'suspend' | 'reactivate'
+  >(null);
+  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
+  const [portalActionError, setPortalActionError] = useState<string | null>(null);
+
+  const portalState = derivePortalState(portalUser);
+  const portalBadge = PORTAL_STATUS_BADGE[portalState];
+
+  const loadPortalUser = useCallback(async (tenantRecordId: string) => {
+    try {
+      // Uses the scoped endpoint so MANAGERs can read it too.
+      const { user } = await authAPI.getPortalUserByProfile(
+        'TENANT',
+        tenantRecordId
+      );
+      setPortalUser(user ?? null);
+    } catch (err) {
+      // Non-fatal: page still works, just no portal buttons state
+      console.error('Failed to resolve tenant portal user:', err);
+      setPortalUser(null);
+    }
+  }, []);
+
+  const clearPortalFeedback = () => {
+    setPortalActionError(null);
+    setInviteResult(null);
+  };
+
+  const surfacePortalError = (err: any, fallback: string) => {
+    setPortalActionError(
+      err?.response?.data?.message || err?.message || fallback
+    );
+  };
+
+  const handleInvite = async () => {
+    if (!canInvite) return;
+    if (!tenant?.email) {
+      setPortalActionError(
+        'This tenant has no email address on file. Add one first.'
+      );
+      return;
+    }
+    if (!confirm(`Send a portal invitation to ${tenant.email}?`)) return;
+    setPortalActing('invite');
+    clearPortalFeedback();
+    try {
+      const result = await authAPI.invitePortalUser({
+        role: 'TENANT',
+        profileId: tenantId,
+        email: tenant.email,
+        name: tenant.fullName,
+      });
+      setInviteResult(result);
+      setPortalUser(result.user); // immediately reflect PENDING_INVITATION
+    } catch (err) {
+      surfacePortalError(err, 'Failed to send invitation.');
+    } finally {
+      setPortalActing(null);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!canInvite) return;
+    if (!portalUser) return;
+    if (!confirm(`Resend invitation to ${portalUser.email}?`)) return;
+    setPortalActing('resend');
+    clearPortalFeedback();
+    try {
+      // Backend returns { success, message, emailSent, invitation } — no user.
+      // Synthesise the banner shape from what we already hold.
+      const result: ResendResult = await authAPI.resendInvitation(portalUser.id);
+      setInviteResult({
+        success: true,
+        message: result.message,
+        user: portalUser,
+        emailSent: result.emailSent,
+        invitation: result.invitation,
+      } as InviteResult);
+    } catch (err) {
+      surfacePortalError(err, 'Failed to resend invitation.');
+    } finally {
+      setPortalActing(null);
+    }
+  };
+
+  const handleSuspend = async () => {
+    if (!canInvite) return;
+    if (!portalUser) return;
+    if (!confirm(`Suspend ${portalUser.name}'s portal access?`)) return;
+    setPortalActing('suspend');
+    clearPortalFeedback();
+    try {
+      const result = await authAPI.suspendPortalUser(portalUser.id);
+      // Backend returns { success, message, user } — user has accountStatus.
+      setPortalUser({
+        ...portalUser,
+        ...result.user,
+      } as User);
+    } catch (err) {
+      surfacePortalError(err, 'Failed to suspend portal user.');
+    } finally {
+      setPortalActing(null);
+    }
+  };
+
+  const handleReactivate = async () => {
+    if (!canInvite) return;
+    if (!portalUser) return;
+    if (!confirm(`Reactivate ${portalUser.name}'s portal access?`)) return;
+    setPortalActing('reactivate');
+    clearPortalFeedback();
+    try {
+      const result = await authAPI.reactivatePortalUser(portalUser.id);
+      setPortalUser({
+        ...portalUser,
+        ...result.user,
+      } as User);
+    } catch (err) {
+      surfacePortalError(err, 'Failed to reactivate portal user.');
+    } finally {
+      setPortalActing(null);
+    }
+  };
+
   const fetchTenant = async () => {
     try {
       const data = await tenantsAPI.getById(tenantId);
       setTenant(data);
+      // 🔒 Portal account data is restricted to ADMIN / MANAGER.
+      // Other roles must not fetch (or see) it at all.
+      if (canInvite) {
+        await loadPortalUser(tenantId);
+      }
     } catch (error) {
       console.error('Error fetching tenant:', error);
       toast.error('Failed to load tenant details');
@@ -552,7 +710,6 @@ export default function TenantDetailPage() {
 
   const fetchInvoices = async () => {
     if (!canViewInvoices) return;
-    
     try {
       setInvoicesLoading(true);
       const response = await invoicesAPI.getInvoicesByTenant(tenantId, {
@@ -570,7 +727,6 @@ export default function TenantDetailPage() {
 
   const fetchPaymentReports = async () => {
     if (!canViewPayments) return;
-    
     try {
       setPaymentReportsLoading(true);
       const reports = await paymentsAPI.getPaymentsByTenant(tenantId);
@@ -591,7 +747,6 @@ export default function TenantDetailPage() {
 
   const fetchBillInvoices = async () => {
     if (!canViewBillInvoices) return;
-    
     try {
       setBillInvoicesLoading(true);
       const response = await billInvoicesAPI.getByTenant(tenantId, {
@@ -605,10 +760,9 @@ export default function TenantDetailPage() {
       setBillInvoicesLoading(false);
     }
   };
-  
+
   const fetchDemandLetters = async () => {
     if (!canViewDemandLetters) return;
-    
     try {
       setDemandLettersLoading(true);
       const response = await demandLettersAPI.getAll({ tenantId });
@@ -620,7 +774,7 @@ export default function TenantDetailPage() {
       setDemandLettersLoading(false);
     }
   };
-  
+
   const fetchOverdueInvoices = async () => {
     try {
       const response = await demandLettersAPI.getOverdueInvoices(tenantId);
@@ -637,12 +791,10 @@ export default function TenantDetailPage() {
       toast.error('You do not have permission to view overdue invoices');
       return;
     }
-    
     try {
       setLoadingOutstanding(true);
       const overdue = await fetchOverdueInvoices();
       setOverdueInvoices(overdue);
-      
       if (overdue.length === 0) {
         toast.info('No overdue invoices found for this tenant');
       } else {
@@ -659,7 +811,6 @@ export default function TenantDetailPage() {
 
   const fetchOutstandingInvoices = async () => {
     if (!tenantId || !canViewPayments) return;
-    
     try {
       setLoadingOutstanding(true);
       const data = await paymentsAPI.getOutstandingInvoices(tenantId, true);
@@ -682,12 +833,9 @@ export default function TenantDetailPage() {
         monthlyEquivalent: paymentPreview.monthlyEquivalent
       };
     }
-
     if (!tenant) return { rent: 0, serviceCharge: 0, vat: 0, totalDue: 0, monthlyEquivalent: 0 };
-
     const monthlyRent = tenant.rent;
     let monthlyServiceCharge = 0;
-    
     if (tenant.serviceCharge) {
       switch (tenant.serviceCharge.type) {
         case 'FIXED':
@@ -701,34 +849,28 @@ export default function TenantDetailPage() {
           break;
       }
     }
-
     const monthlySubtotal = monthlyRent + monthlyServiceCharge;
     let monthlyVat = 0;
-    
     if (tenant.vatType === 'INCLUSIVE' && tenant.vatRate) {
       monthlyVat = monthlySubtotal - (monthlySubtotal / (1 + tenant.vatRate / 100));
     } else if (tenant.vatType === 'EXCLUSIVE' && tenant.vatRate) {
       monthlyVat = (monthlySubtotal * tenant.vatRate) / 100;
     }
-
     const monthlyTotalDue = tenant.vatType === 'INCLUSIVE' ? monthlySubtotal : monthlySubtotal + monthlyVat;
-
     let multiplier = 1;
     switch (tenant.paymentPolicy) {
       case 'MONTHLY': multiplier = 1; break;
       case 'QUARTERLY': multiplier = 3; break;
       case 'ANNUAL': multiplier = 12; break;
     }
-
     const periodRent = monthlyRent * multiplier;
     const periodServiceCharge = monthlyServiceCharge * multiplier;
     const periodVat = monthlyVat * multiplier;
     const periodTotalDue = monthlyTotalDue * multiplier;
-
-    return { 
+    return {
       rent: periodRent,
-      serviceCharge: periodServiceCharge, 
-      vat: periodVat, 
+      serviceCharge: periodServiceCharge,
+      vat: periodVat,
       totalDue: periodTotalDue,
       monthlyEquivalent: monthlyTotalDue
     };
@@ -738,11 +880,9 @@ export default function TenantDetailPage() {
     const rentBalance = outstandingInvoices
       .filter(inv => selectedInvoiceIds.includes(inv.id))
       .reduce((sum, inv) => sum + inv.balance, 0);
-    
     const billBalance = outstandingBillInvoices
       .filter(bi => selectedBillInvoiceIds.includes(bi.id))
       .reduce((sum, bi) => sum + bi.balance, 0);
-    
     return { rentBalance, billBalance, total: rentBalance + billBalance };
   };
 
@@ -750,36 +890,31 @@ export default function TenantDetailPage() {
     const amountPaid = parseFloat(paymentForm.amountPaid) || 0;
     const selectedBalance = calculateSelectedBalance().total;
     const monthlyTotal = totalDue;
-    
     if (amountPaid === 0) {
       return { status: 'UNPAID', details: 'No payment amount entered' };
     }
-    
     if (amountPaid > selectedBalance && selectedBalance > 0) {
       const excess = amountPaid - selectedBalance;
-      return { 
-        status: 'PAID', 
-        details: `Full payment + Ksh ${excess.toLocaleString()} overpayment/excess` 
+      return {
+        status: 'PAID',
+        details: `Full payment + Ksh ${excess.toLocaleString()} overpayment/excess`
       };
     }
-    
     if (amountPaid >= monthlyTotal) {
-      return { 
-        status: 'PAID', 
-        details: amountPaid > monthlyTotal 
-          ? `Full payment with Ksh ${(amountPaid - monthlyTotal).toLocaleString()} excess` 
-          : 'Full payment' 
+      return {
+        status: 'PAID',
+        details: amountPaid > monthlyTotal
+          ? `Full payment with Ksh ${(amountPaid - monthlyTotal).toLocaleString()} excess`
+          : 'Full payment'
       };
     }
-    
     if (amountPaid > 0 && amountPaid < monthlyTotal) {
       const percentage = ((amountPaid / monthlyTotal) * 100).toFixed(1);
-      return { 
-        status: 'PARTIAL', 
-        details: `Partial payment (${percentage}% of monthly due)` 
+      return {
+        status: 'PARTIAL',
+        details: `Partial payment (${percentage}% of monthly due)`
       };
     }
-    
     return { status: 'UNPAID', details: 'Payment amount insufficient' };
   };
 
@@ -788,18 +923,15 @@ export default function TenantDetailPage() {
       toast.error('Please fill in the payment period and amount');
       return;
     }
-
     const amountPaid = parseFloat(paymentForm.amountPaid);
     if (isNaN(amountPaid) || amountPaid <= 0) {
       toast.error('Please enter a valid payment amount');
       return;
     }
-
     if (!canCreatePayments) {
       toast.error('You do not have permission to record payments');
       return;
     }
-
     // Frozen tenant: payments are only allowed against the pre-freeze balance
     if (isTenantFrozen) {
       if (preFreezeBalance <= 0) {
@@ -813,10 +945,8 @@ export default function TenantDetailPage() {
         return;
       }
     }
-
     try {
       setCreatingPayment(true);
-      
       const paymentData: CreatePaymentReportRequest = {
         tenantId: tenantId!,
         amountPaid,
@@ -827,25 +957,18 @@ export default function TenantDetailPage() {
         updateExistingInvoices,
         handleOverpayment: true
       };
-
       const response = await paymentsAPI.createPaymentReport(paymentData);
-      
       setAllocatedInvoices(response.invoices);
       setOverpaymentDetails(response.overpayment || null);
       setShowPaymentAllocation(true);
-      
       let successMessage = `Payment of Ksh ${amountPaid.toLocaleString()} recorded successfully!`;
-      
       if (response.overpayment?.totalOverpayment) {
         successMessage += ` (Overpayment: Ksh ${response.overpayment.totalOverpayment.toLocaleString()})`;
       }
-      
       if (response.commission) {
         successMessage += ` Commission: Ksh ${response.commission.commissionAmount.toLocaleString()}`;
       }
-      
       toast.success(successMessage);
-      
       setPaymentForm({
         paymentPeriod: '',
         datePaid: new Date().toISOString().split('T')[0],
@@ -860,12 +983,10 @@ export default function TenantDetailPage() {
       setAutoGenerateBalanceInvoice(true);
       setUpdateExistingInvoices(true);
       setPaymentPreview(null);
-      
       fetchPaymentReports();
       fetchInvoices();
       fetchOutstandingInvoices();
       fetchPaymentReportsWithReceipts();
-      
     } catch (error: any) {
       console.error('Error creating payment report:', error);
       toast.error(error.message || 'Failed to create payment report');
@@ -879,17 +1000,14 @@ export default function TenantDetailPage() {
       toast.error('Please select a due date');
       return;
     }
-
     if (!tenant) {
       toast.error('Tenant information not available');
       return;
     }
-
     if (!canCreateInvoices) {
       toast.error('You do not have permission to generate invoices');
       return;
     }
-
     // Frozen tenant: rent accrual is paused, so no new invoices may be generated
     if (isTenantFrozen) {
       toast.error(
@@ -897,17 +1015,14 @@ export default function TenantDetailPage() {
       );
       return;
     }
-
     try {
       setGenerating(true);
       toast.loading(`Generating ${tenant.paymentPolicy} invoice...`);
-      
       await invoicesAPI.generateInvoice({
         tenantId,
         dueDate: invoiceForm.dueDate,
         notes: invoiceForm.notes || `${tenant.paymentPolicy} rent invoice for ${tenant.fullName}`,
       });
-      
       toast.dismiss();
       toast.success(`${tenant.paymentPolicy} invoice generated successfully!`);
       setShowInvoiceDialog(false);
@@ -928,22 +1043,18 @@ export default function TenantDetailPage() {
       toast.error('No payment selected');
       return;
     }
-
     if (!partialInvoiceForm.dueDate) {
       toast.error('Please select a due date');
       return;
     }
-
     if (!tenant) {
       toast.error('Tenant information not available');
       return;
     }
-
     if (!canCreateInvoices) {
       toast.error('You do not have permission to generate invoices');
       return;
     }
-
     // Frozen tenant: rent accrual is paused, so no new balance invoices
     if (isTenantFrozen) {
       toast.error(
@@ -951,17 +1062,14 @@ export default function TenantDetailPage() {
       );
       return;
     }
-
     try {
       setGeneratingPartialInvoice(true);
       toast.loading(`Generating ${tenant.paymentPolicy} balance invoice...`);
-      
       await invoicesAPI.generateFromPartialPayment({
         paymentReportId: selectedPartialPayment.id,
         dueDate: partialInvoiceForm.dueDate,
         notes: partialInvoiceForm.notes || `Balance invoice for ${selectedPartialPayment.paymentPeriod} (${tenant.paymentPolicy})`,
       });
-      
       toast.dismiss();
       toast.success(`${tenant.paymentPolicy} balance invoice generated successfully!`);
       setShowPartialPaymentInvoiceDialog(false);
@@ -984,40 +1092,31 @@ export default function TenantDetailPage() {
       toast.error('You do not have permission to delete payment reports');
       return;
     }
-
     if (!confirm(`Are you sure you want to delete payment report for ${paymentPeriod}?\n\nThis will:\n• Delete the payment record\n• Delete associated receipt\n• Unlink or delete related invoices\n• Delete associated income record\n\nThis action cannot be undone!`)) {
       return;
     }
-
     try {
       setDeletingPaymentReportId(paymentReportId);
-      
       const result = await paymentsAPI.deletePaymentReport(paymentReportId, {
         deleteLinkedInvoices: true,
         deleteBillInvoices: false,
         deleteIncome: true,
         force: false
       });
-      
       toast.success(`Payment report for ${paymentPeriod} deleted successfully!`);
-      
       let details = [];
       if (result.data.deletedReceipt) details.push('receipt deleted');
       if (result.data.deletedInvoices.length > 0) details.push(`${result.data.deletedInvoices.length} invoice(s) deleted`);
       if (result.data.deletedIncome) details.push('income record deleted');
       if (result.data.unlinkCount > 0) details.push(`${result.data.unlinkCount} records unlinked`);
-      
       if (details.length > 0) {
         toast.info(`Cleanup: ${details.join(', ')}`);
       }
-      
       fetchPaymentReports();
       fetchInvoices();
       fetchOutstandingInvoices();
-      
     } catch (error: any) {
       console.error('Error deleting payment report:', error);
-      
       if (error.message?.includes('90 days')) {
         toast.error(error.message);
       } else if (error.message?.includes('foreign key')) {
@@ -1029,30 +1128,25 @@ export default function TenantDetailPage() {
       setDeletingPaymentReportId(null);
     }
   };
-  
+
   const handleGenerateDemandLetter = async () => {
     if (!tenant) {
       toast.error('Tenant information not available');
       return;
     }
-
     if (!canCreateDemandLetters) {
       toast.error('You do not have permission to generate demand letters');
       return;
     }
-
     try {
       setGeneratingDemandLetter(true);
       toast.loading('Generating demand letter...');
-      
       const demandLetter = await demandLettersAPI.autoGenerate(tenantId);
-      
       toast.dismiss();
       toast.success(`Demand letter ${demandLetter.letterNumber} generated successfully!`);
       setShowDemandLetterDialog(false);
       setDemandLetterForm({ demandPeriod: '', notes: '' });
       fetchDemandLetters();
-      
       if (demandLetter.documentUrl) {
         await demandLettersAPI.downloadPDF(demandLetter.id);
       }
@@ -1065,18 +1159,19 @@ export default function TenantDetailPage() {
     }
   };
 
-const handleDownloadDemandLetter = async (demandLetterId: string) => {
-  try {
-    const blob = await demandLettersAPI.downloadPDF(demandLetterId);
-    const url = window.URL.createObjectURL(blob);
-    window.open(url, '_blank');
-    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-    toast.success('Demand letter download started');
-  } catch (error) {
-    console.error('Error downloading demand letter:', error);
-    toast.error('Failed to download demand letter');
-  }
-};
+  const handleDownloadDemandLetter = async (demandLetterId: string) => {
+    try {
+      const blob = await demandLettersAPI.downloadPDF(demandLetterId);
+      const url = window.URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+      toast.success('Demand letter download started');
+    } catch (error) {
+      console.error('Error downloading demand letter:', error);
+      toast.error('Failed to download demand letter');
+    }
+  };
+
   const openPartialPaymentInvoiceDialog = (payment: PaymentReport) => {
     setSelectedPartialPayment(payment);
     setPartialInvoiceForm({
@@ -1091,7 +1186,6 @@ const handleDownloadDemandLetter = async (demandLetterId: string) => {
       toast.error('You do not have permission to download invoices');
       return;
     }
-
     try {
       const blob = await invoicesAPI.downloadInvoice(invoiceId);
       const url = window.URL.createObjectURL(blob);
@@ -1109,43 +1203,39 @@ const handleDownloadDemandLetter = async (demandLetterId: string) => {
     }
   };
 
-const { downloadAllPaymentReports } = useWhatsApp();
+  const { downloadAllPaymentReports } = useWhatsApp();
 
-const handleDownloadPaymentReport = async () => {
-  if (!tenant) return;
-
-  if (!canDownloadPaymentReports) {
-    toast.error('You do not have permission to download payment reports');
-    return;
-  }
-
-  try {
-    setGeneratingPDF(true);
-    toast.loading('Generating payment report PDF...');
-    const result = await downloadAllPaymentReports(tenant.id, tenant.fullName);
-    toast.dismiss();
-    if (result.success) {
-      toast.success('Payment report downloaded successfully!');
-    } else {
-      toast.error(result.message || 'Failed to download payment report');
+  const handleDownloadPaymentReport = async () => {
+    if (!tenant) return;
+    if (!canDownloadPaymentReports) {
+      toast.error('You do not have permission to download payment reports');
+      return;
     }
-  } catch (error) {
-    console.error('Error downloading payment report:', error);
-    toast.dismiss();
-    toast.error('Failed to download payment report');
-  } finally {
-    setGeneratingPDF(false);
-  }
-};
+    try {
+      setGeneratingPDF(true);
+      toast.loading('Generating payment report PDF...');
+      const result = await downloadAllPaymentReports(tenant.id, tenant.fullName);
+      toast.dismiss();
+      if (result.success) {
+        toast.success('Payment report downloaded successfully!');
+      } else {
+        toast.error(result.message || 'Failed to download payment report');
+      }
+    } catch (error) {
+      console.error('Error downloading payment report:', error);
+      toast.dismiss();
+      toast.error('Failed to download payment report');
+    } finally {
+      setGeneratingPDF(false);
+    }
+  };
 
   const handleDownloadBillPaymentReport = async () => {
     if (!tenant) return;
-    
     if (!canDownloadBillReports) {
       toast.error('You do not have permission to download bill reports');
       return;
     }
-
     try {
       setGeneratingBillPDF(true);
       toast.loading('Generating bill payment report PDF...');
@@ -1163,23 +1253,23 @@ const handleDownloadPaymentReport = async () => {
 
   const handleDownloadComprehensiveReport = async () => {
     if (!tenant) return;
-
     if (!canViewComprehensiveReport) {
       toast.error('You do not have permission to download comprehensive reports');
       return;
     }
-
+    
     try {
       setGeneratingComprehensivePDF(true);
       toast.loading('Generating comprehensive report PDF...');
       
-      const invoicesResponse = await invoicesAPI.getInvoicesByTenant(tenantId);
+      // FIX: Pass a high limit to ensure ALL invoices (including older UNPAID ones) are fetched
+      const invoicesResponse = await invoicesAPI.getInvoicesByTenant(tenantId, { limit: 1000 });
       
       await generateComprehensiveReportPDF(
-        tenant, 
-        paymentReports, 
+        tenant,
+        paymentReports,
         billInvoices,
-        invoicesResponse.data
+        invoicesResponse.data // This correctly resolves to the array of invoices
       );
       
       toast.dismiss();
@@ -1258,7 +1348,6 @@ const handleDownloadPaymentReport = async () => {
       const reports = await paymentsAPI.getPaymentsByTenant(tenantId);
       if (Array.isArray(reports)) {
         const newReceiptsMap = new Map<string, PaymentReport>();
-        
         reports.forEach(report => {
           if (report.receiptUrl || report.receiptNumber) {
             report.invoices?.forEach(invoice => {
@@ -1266,7 +1355,6 @@ const handleDownloadPaymentReport = async () => {
             });
           }
         });
-        
         setReceiptsMap(newReceiptsMap);
       }
     } catch (error) {
@@ -1279,16 +1367,13 @@ const handleDownloadPaymentReport = async () => {
       toast.error('You do not have permission to delete invoices');
       return;
     }
-
     if (!confirm(`Are you sure you want to delete invoice ${invoiceNumber}? This action cannot be undone.`)) {
       return;
     }
-
     try {
       setDeletingInvoiceId(invoiceId);
       await invoicesAPI.deleteInvoice(invoiceId);
       toast.success(`Invoice ${invoiceNumber} deleted successfully!`);
-      
       setInvoices(prevInvoices => prevInvoices.filter(invoice => invoice.id !== invoiceId));
       fetchOutstandingInvoices();
     } catch (error) {
@@ -1304,16 +1389,13 @@ const handleDownloadPaymentReport = async () => {
       toast.error('You do not have permission to delete bill invoices');
       return;
     }
-
     if (!confirm(`Are you sure you want to delete bill invoice ${invoiceNumber}? This action cannot be undone.`)) {
       return;
     }
-
     try {
       setDeletingBillInvoiceId(billInvoiceId);
       await billInvoicesAPI.deleteBillInvoice(billInvoiceId);
       toast.success(`Bill invoice ${invoiceNumber} deleted successfully!`);
-      
       setBillInvoices(prevInvoices => prevInvoices.filter(invoice => invoice.id !== billInvoiceId));
     } catch (error) {
       console.error('Error deleting bill invoice:', error);
@@ -1322,17 +1404,15 @@ const handleDownloadPaymentReport = async () => {
       setDeletingBillInvoiceId(null);
     }
   };
-  
+
   const handleDownloadReceipt = async (paymentReportId: string, receiptNumber?: string) => {
     if (!canDownloadPaymentReceipts) {
       toast.error('You do not have permission to download payment receipts');
       return;
     }
-
     try {
       setDownloadingReceiptId(paymentReportId);
       const blob = await paymentsAPI.downloadReceipt(paymentReportId);
-      
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -1341,7 +1421,6 @@ const handleDownloadPaymentReport = async () => {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      
       toast.success('Receipt downloaded successfully');
     } catch (error) {
       console.error('Error downloading receipt:', error);
@@ -1419,6 +1498,11 @@ const handleDownloadPaymentReport = async () => {
       </motion.div>
     );
   }
+
+  const showPortalInvite = canInvite && portalState === 'NOT_INVITED';
+  const showPortalResend = canInvite && portalState === 'PENDING_INVITATION';
+  const showPortalSuspend = canInvite && portalState === 'ACTIVE';
+  const showPortalReactivate = canInvite && portalState === 'SUSPENDED';
 
   const { rent, serviceCharge, vat, totalDue, monthlyEquivalent } = calculatePaymentAmounts();
   const partialPaymentsCount = paymentReports.filter(p => p.status === 'PARTIAL' && p.arrears > 0).length;
@@ -1517,8 +1601,8 @@ const handleDownloadPaymentReport = async () => {
       permission: isAdmin || isManager || permissions.payments.canView,
       badge: paymentReports.length,
       badgeColor: 'green',
-      description: partialPaymentsCount > 0 
-        ? `${partialPaymentsCount} partial payments` 
+      description: partialPaymentsCount > 0
+        ? `${partialPaymentsCount} partial payments`
         : `View all ${paymentReports.length} reports`,
       group: 'payments'
     },
@@ -1678,12 +1762,10 @@ const handleDownloadPaymentReport = async () => {
                 `}>
                   {btn.icon}
                 </div>
-                
                 {/* Label */}
                 <span className="text-sm font-semibold text-center leading-tight">
                   {btn.label}
                 </span>
-                
                 {/* Badge */}
                 {btn.badge !== undefined && btn.badge > 0 && (
                   <span className={`
@@ -1699,7 +1781,6 @@ const handleDownloadPaymentReport = async () => {
                     {btn.badge > 99 ? '99+' : btn.badge}
                   </span>
                 )}
-                
                 {/* Description tooltip on hover */}
                 {btn.description && (
                   <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
@@ -1775,6 +1856,124 @@ const handleDownloadPaymentReport = async () => {
           </div>
         </div>
       </motion.div>
+
+      {/* ============================================== */}
+      {/* TENANT PORTAL ACCOUNT — ADMIN / MANAGER ONLY   */}
+      {/* 🔒 Hidden entirely for all other roles.        */}
+      {/* ============================================== */}
+      {canInvite && (
+        <motion.div
+          variants={itemVariants}
+          className="bg-white rounded-2xl p-8 shadow-lg border border-gray-200"
+        >
+          <div className="flex flex-wrap items-center gap-3 mb-6">
+            <div className="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
+              <svg className="w-6 h-6 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-heading-color">Tenant Portal Account</h2>
+            {portalUser && (
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${portalBadge.className}`}
+              >
+                {portalBadge.label}
+              </span>
+            )}
+          </div>
+
+          {portalActionError && (
+            <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              {portalActionError}
+            </div>
+          )}
+
+          {inviteResult && (
+            <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+              <p className="font-medium">{inviteResult.message}</p>
+              <p className="mt-1">
+                {inviteResult.emailSent
+                  ? `Invitation email sent to ${inviteResult.user.email}.`
+                  : 'Email could not be sent — share the link below manually.'}
+              </p>
+              <p className="mt-2 break-all text-xs">
+                <span className="font-medium">Invite link: </span>
+                <a href={inviteResult.invitation.link} className="underline">
+                  {inviteResult.invitation.link}
+                </a>
+              </p>
+              <p className="mt-1 text-xs">
+                Expires:{' '}
+                {new Date(inviteResult.invitation.expiresAt).toLocaleString()}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {showPortalInvite && (
+              <Button
+                variant="secondary"
+                onClick={handleInvite}
+                disabled={portalActing === 'invite' || !tenant.email}
+                title={!tenant.email ? 'Add an email address first' : undefined}
+              >
+                {portalActing === 'invite' ? 'Sending…' : 'Invite Tenant'}
+              </Button>
+            )}
+            {showPortalResend && (
+              <Button
+                variant="secondary"
+                onClick={handleResend}
+                disabled={portalActing === 'resend'}
+              >
+                {portalActing === 'resend' ? 'Resending…' : 'Resend Invite'}
+              </Button>
+            )}
+            {showPortalSuspend && (
+              <Button
+                variant="danger"
+                onClick={handleSuspend}
+                disabled={portalActing === 'suspend'}
+              >
+                {portalActing === 'suspend' ? 'Suspending…' : 'Suspend'}
+              </Button>
+            )}
+            {showPortalReactivate && (
+              <Button
+                variant="secondary"
+                onClick={handleReactivate}
+                disabled={portalActing === 'reactivate'}
+              >
+                {portalActing === 'reactivate' ? 'Reactivating…' : 'Re-Activate'}
+              </Button>
+            )}
+          </div>
+
+          {portalUser ? (
+            <dl className="mt-6 space-y-3">
+              <div>
+                <dt className="text-sm font-medium text-gray-500">Portal Account</dt>
+                <dd className="text-sm text-gray-900">{portalUser.email}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-gray-500">Last Login</dt>
+                <dd className="text-sm text-gray-900">
+                  {portalUser.lastLoginAt
+                    ? new Date(portalUser.lastLoginAt).toLocaleString()
+                    : 'Never'}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-4 text-sm text-gray-500">
+              No portal account yet.{' '}
+              {tenant.email
+                ? 'Send an invitation to give this tenant access to their portal.'
+                : 'Add an email address for this tenant first, then send an invitation.'}
+            </p>
+          )}
+        </motion.div>
+      )}
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1975,15 +2174,14 @@ const handleDownloadPaymentReport = async () => {
                   <span className="text-sm font-semibold text-amber-800">Next Payment Due</span>
                   <span className={`text-xs font-bold px-2 py-1 rounded-full ${
                     tenant.paymentSummary.status === 'NOT_STARTED' ? 'bg-blue-100 text-blue-700' :
-                    tenant.paymentSummary.nextPayment.isOverdue 
-                      ? 'bg-red-100 text-red-700' 
+                    tenant.paymentSummary.nextPayment.isOverdue
+                      ? 'bg-red-100 text-red-700'
                       : 'bg-green-100 text-green-700'
                   }`}>
                     {tenant.paymentSummary.status === 'NOT_STARTED' ? 'NOT STARTED' :
                     tenant.paymentSummary.nextPayment.isOverdue ? 'OVERDUE' : 'UPCOMING'}
                   </span>
                 </div>
-                
                 <div className="mb-3">
                   <p className="text-2xl font-bold text-gray-900">
                     {formatDateToOrdinal(tenant.paymentSummary.nextPayment.dueDate)}
@@ -1992,22 +2190,20 @@ const handleDownloadPaymentReport = async () => {
                     Payment due by end of day
                   </p>
                 </div>
-                
                 <div className="flex items-center justify-between mb-3 pb-3 border-b border-amber-200">
                   <span className="text-sm font-medium text-gray-700">Amount Due:</span>
                   <span className="text-lg font-bold text-amber-700">
                     Ksh {tenant.paymentSummary.nextPayment.amount?.toLocaleString()}
                   </span>
                 </div>
-                
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-700">Time Remaining:</span>
                   <span className={`text-sm font-semibold ${
-                    tenant.paymentSummary.nextPayment.timeRemaining?.isOverdue 
-                      ? 'text-red-600' 
+                    tenant.paymentSummary.nextPayment.timeRemaining?.isOverdue
+                      ? 'text-red-600'
                       : 'text-green-600'
                   }`}>
-                    {tenant.paymentSummary.nextPayment.timeRemaining?.formatted || 
+                    {tenant.paymentSummary.nextPayment.timeRemaining?.formatted ||
                     (() => {
                       const days = getDaysRemaining(tenant.paymentSummary.nextPayment.dueDate);
                       if (days === 0) return 'Due today';
@@ -2017,7 +2213,6 @@ const handleDownloadPaymentReport = async () => {
                     })()}
                   </span>
                 </div>
-                
                 {tenant.paymentSummary.nextPayment.gracePeriodEnd && (
                   <div className="mt-3 pt-2 text-xs text-gray-500 border-t border-amber-100">
                     <span className="font-medium">Grace Period:</span> Until {formatDateToOrdinal(tenant.paymentSummary.nextPayment.gracePeriodEnd)}
@@ -2040,7 +2235,7 @@ const handleDownloadPaymentReport = async () => {
                   </p>
                 </div>
                 <div className="w-full bg-blue-200 rounded-full h-2 mb-2">
-                  <div 
+                  <div
                     className="bg-blue-600 h-2 rounded-full transition-all duration-300"
                     style={{ width: `${Math.min(tenant.paymentSummary.currentPeriod.progressPercentage || 0, 100)}%` }}
                   />
@@ -2089,7 +2284,7 @@ const handleDownloadPaymentReport = async () => {
                     tenant.paymentSummary.status === 'OVERPAID' ? 'bg-orange-100 text-orange-700' :
                     'bg-gray-100 text-gray-700'
                   }`}>
-                    {tenant.paymentSummary.status === 'NOT_STARTED' ? 'NOT STARTED' : 
+                    {tenant.paymentSummary.status === 'NOT_STARTED' ? 'NOT STARTED' :
                     tenant.paymentSummary.status === 'UNPAID' ? 'UNPAID' :
                     tenant.paymentSummary.status === 'OVERPAID' ? 'OVERPAID' :
                     tenant.paymentSummary.status.replace(/_/g, ' ')}
@@ -2163,7 +2358,7 @@ const handleDownloadPaymentReport = async () => {
                 </div>
               </div>
             )}
-            
+
             <div className="p-4 bg-linear-to-r from-blue-50 to-purple-50 rounded-xl border border-blue-200">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-gray-800">Payment Policy</span>
@@ -2259,11 +2454,12 @@ const handleDownloadPaymentReport = async () => {
             </dl>
           </motion.div>
         )}
+
         {/* ============================================= */}
         {/* ATTACHMENTS SECTION - Full width */}
         {/* ============================================= */}
         <motion.div variants={itemVariants} className="col-span-1 lg:col-span-2">
-          <AttachmentSection 
+          <AttachmentSection
             tenantId={tenantId}
             isAdmin={isAdmin}
             isManager={isManager}
@@ -2379,7 +2575,6 @@ const handleDownloadPaymentReport = async () => {
               Generate a new invoice for {tenant.fullName}
             </DialogDescription>
           </DialogHeader>
-
           {isTenantFrozen && (
             <div className="mt-2 p-3 bg-red-50 rounded-lg border border-red-200">
               <div className="flex items-start gap-2">
@@ -2395,7 +2590,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             </div>
           )}
-
           {tenant.paymentSummary?.nextPayment && (
             <div className="mt-2 p-3 bg-amber-50 rounded-lg border border-amber-200">
               <div className="flex items-start gap-2">
@@ -2414,7 +2608,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             </div>
           )}
-          
           <div className="mt-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
             <div className="text-sm text-blue-900 font-medium">
               Payment Policy: <span className="font-bold">{tenant.paymentPolicy}</span>
@@ -2423,7 +2616,6 @@ const handleDownloadPaymentReport = async () => {
               The invoice will be generated according to this policy
             </div>
           </div>
-          
           <div className="space-y-6 py-4">
             <div className="space-y-2">
               <Label htmlFor="dueDate" className="text-sm font-semibold text-gray-800">
@@ -2565,7 +2757,6 @@ const handleDownloadPaymentReport = async () => {
                           </div>
                         )}
                       </div>
-                      
                       <div className="flex flex-col sm:flex-row lg:flex-col gap-2 shrink-0 w-full sm:w-auto">
                         <WhatsAppSendButton
                           tenantId={tenantId}
@@ -2584,7 +2775,6 @@ const handleDownloadPaymentReport = async () => {
                           </svg>
                           Download
                         </Button>
-                        
                         {/* Delete Button - Only visible for ADMIN and MANAGER */}
                         {(isAdmin || isManager) && (
                           <Button
@@ -2612,7 +2802,6 @@ const handleDownloadPaymentReport = async () => {
                             )}
                           </Button>
                         )}
-                        
                         {receiptsMap.has(invoice.id) && (
                           <Button
                             onClick={() => {
@@ -2670,7 +2859,6 @@ const handleDownloadPaymentReport = async () => {
               </DialogDescription>
             </DialogHeader>
           </div>
-          
           <div className="flex-1 overflow-y-auto px-6 py-4">
             <div className="space-y-6">
               {/* Payment Policy Header */}
@@ -2702,7 +2890,7 @@ const handleDownloadPaymentReport = async () => {
 
               {/* Payment Preview Section */}
               {paymentPreview && (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="p-4 bg-linear-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200"
@@ -2713,7 +2901,6 @@ const handleDownloadPaymentReport = async () => {
                     </svg>
                     Payment Preview ({tenant.paymentPolicy})
                   </h3>
-                  
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
                     {/* Rent Card */}
                     <div className="p-3 bg-white rounded-lg shadow-sm">
@@ -2739,7 +2926,6 @@ const handleDownloadPaymentReport = async () => {
                         </p>
                       )}
                     </div>
-
                     {/* Service Charge Card */}
                     <div className="p-3 bg-white rounded-lg shadow-sm">
                       <p className="text-gray-600 font-medium text-xs">Service Charge</p>
@@ -2777,7 +2963,6 @@ const handleDownloadPaymentReport = async () => {
                         <p className="text-xs text-gray-500 mt-1">Per sq ft</p>
                       )}
                     </div>
-
                     {/* VAT Breakdown Card */}
                     <div className="p-3 bg-white rounded-lg shadow-sm">
                       <p className="text-gray-600 font-medium text-xs">VAT Breakdown</p>
@@ -2804,7 +2989,6 @@ const handleDownloadPaymentReport = async () => {
                         </div>
                       </div>
                     </div>
-
                     {/* Total Due Card */}
                     <div className="p-3 bg-indigo-100 rounded-lg shadow-sm border-2 border-indigo-300">
                       <p className="text-indigo-800 font-medium text-xs">
@@ -2813,7 +2997,6 @@ const handleDownloadPaymentReport = async () => {
                       <p className="text-indigo-900 font-bold text-lg">Ksh {paymentPreview.totalDue.toLocaleString()}</p>
                     </div>
                   </div>
-
                   {/* Credit Information */}
                   {paymentPreview.existingCredit > 0 && (
                     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2843,7 +3026,6 @@ const handleDownloadPaymentReport = async () => {
                     {showInvoiceSelection ? 'Hide' : 'Show'}
                   </Button>
                 </div>
-                
                 {showInvoiceSelection && (
                   <>
                     {loadingOutstanding ? (
@@ -2890,7 +3072,6 @@ const handleDownloadPaymentReport = async () => {
                             </div>
                           </div>
                         )}
-
                         {outstandingInvoices.length > 0 && (
                           <div className="mb-4">
                             <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
@@ -2957,8 +3138,7 @@ const handleDownloadPaymentReport = async () => {
                             </div>
                           </div>
                         )}
-
-                        {selectedInvoiceIds.length === 0 && selectedBillInvoiceIds.length === 0 && 
+                        {selectedInvoiceIds.length === 0 && selectedBillInvoiceIds.length === 0 &&
                         (outstandingInvoices.length > 0 || outstandingBillInvoices.length > 0) && (
                           <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
                             <div className="flex items-start gap-2">
@@ -3002,7 +3182,6 @@ const handleDownloadPaymentReport = async () => {
                       onCheckedChange={setCreateMissingInvoices}
                     />
                   </div>
-                  
                   <div className="flex items-center justify-between p-3 bg-white rounded-lg shadow-sm">
                     <div>
                       <Label htmlFor="autoGenerateBalanceInvoice" className="text-sm font-semibold text-gray-800">
@@ -3018,7 +3197,6 @@ const handleDownloadPaymentReport = async () => {
                       onCheckedChange={setAutoGenerateBalanceInvoice}
                     />
                   </div>
-                  
                   <div className="flex items-center justify-between p-3 bg-white rounded-lg shadow-sm">
                     <div>
                       <Label htmlFor="updateExistingInvoices" className="text-sm font-semibold text-gray-800">
@@ -3043,7 +3221,6 @@ const handleDownloadPaymentReport = async () => {
                   <Label htmlFor="paymentPeriod" className="text-sm font-semibold text-gray-800">
                     Payment Period <span className="text-red-500">*</span>
                   </Label>
-                  
                   {/* Current Period Indicator */}
                   {tenant.rentStart && (
                     <div className="p-3 bg-green-50 border border-green-200 rounded-lg mb-3">
@@ -3058,7 +3235,6 @@ const handleDownloadPaymentReport = async () => {
                       </div>
                     </div>
                   )}
-                  
                   {/* Monthly - Month picker */}
                   {tenant.paymentPolicy === 'MONTHLY' && (
                     <div>
@@ -3075,7 +3251,6 @@ const handleDownloadPaymentReport = async () => {
                       </p>
                     </div>
                   )}
-                  
                   {/* Quarterly - Quarter selection based on tenant's start date */}
                   {tenant.paymentPolicy === 'QUARTERLY' && tenant.rentStart && (
                     <div>
@@ -3121,7 +3296,6 @@ const handleDownloadPaymentReport = async () => {
                           </select>
                         </div>
                       </div>
-                      
                       {/* Quick quarter buttons based on tenant's start date */}
                       <div className="flex gap-2 flex-wrap">
                         {getQuarterPeriods(tenant.rentStart, 4).map((period, index) => (
@@ -3144,7 +3318,6 @@ const handleDownloadPaymentReport = async () => {
                       </p>
                     </div>
                   )}
-                  
                   {/* Annual - Year selection based on tenant's start date */}
                   {tenant.paymentPolicy === 'ANNUAL' && tenant.rentStart && (
                     <div>
@@ -3164,7 +3337,6 @@ const handleDownloadPaymentReport = async () => {
                           ))}
                         </select>
                       </div>
-                      
                       {/* Quick year buttons based on tenant's start date */}
                       <div className="flex gap-2 flex-wrap mt-3">
                         {getAnnualPeriods(tenant.rentStart, 5).map((period, index) => (
@@ -3213,9 +3385,8 @@ const handleDownloadPaymentReport = async () => {
                       required
                     />
                   </div>
-                  
                   {paymentForm.amountPaid && (
-                    <motion.div 
+                    <motion.div
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       className="mt-3 p-3 bg-gray-50 rounded-lg border space-y-2"
@@ -3223,7 +3394,7 @@ const handleDownloadPaymentReport = async () => {
                       <div className="flex items-center justify-between">
                         <span className="text-sm text-gray-600">Payment Status:</span>
                         <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                          calculatePaymentStatus().status === 'PAID' 
+                          calculatePaymentStatus().status === 'PAID'
                             ? 'bg-green-100 text-green-800 border border-green-300'
                             : calculatePaymentStatus().status === 'PARTIAL'
                             ? 'bg-yellow-100 text-yellow-800 border border-yellow-300'
@@ -3233,7 +3404,6 @@ const handleDownloadPaymentReport = async () => {
                         </span>
                       </div>
                       <p className="text-xs text-gray-600">{calculatePaymentStatus().details}</p>
-                      
                       {parseFloat(paymentForm.amountPaid) > 0 && parseFloat(paymentForm.amountPaid) < totalDue && (
                         <div className="mt-2">
                           <div className="flex justify-between text-xs text-gray-600 mb-1">
@@ -3241,14 +3411,13 @@ const handleDownloadPaymentReport = async () => {
                             <span>{((parseFloat(paymentForm.amountPaid) / totalDue) * 100).toFixed(1)}%</span>
                           </div>
                           <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div 
+                            <div
                               className="bg-yellow-500 h-2 rounded-full transition-all duration-300"
                               style={{ width: `${Math.min((parseFloat(paymentForm.amountPaid) / totalDue) * 100, 100)}%` }}
                             />
                           </div>
                         </div>
                       )}
-                      
                       {parseFloat(paymentForm.amountPaid) > totalDue && (
                         <div className="p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
                           <span className="font-semibold">⚠️ Overpayment:</span> Excess of Ksh {(parseFloat(paymentForm.amountPaid) - totalDue).toLocaleString()} will be handled according to your overpayment settings.
@@ -3273,7 +3442,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             </div>
           </div>
-          
           <DialogFooter className="px-6 py-4 border-t bg-gray-50">
             <Button
               variant="outline"
@@ -3325,7 +3493,6 @@ const handleDownloadPaymentReport = async () => {
               Detailed breakdown of how your payment was allocated
             </DialogDescription>
           </DialogHeader>
-          
           <div className="space-y-6 py-4">
             {allocatedInvoices.length > 0 && (
               <div className="space-y-3">
@@ -3367,7 +3534,6 @@ const handleDownloadPaymentReport = async () => {
                 </div>
               </div>
             )}
-
             {overpaymentDetails && overpaymentDetails.totalOverpayment > 0 && (
               <div className="p-4 bg-amber-50 rounded-xl border-2 border-amber-200">
                 <h3 className="text-lg font-semibold text-amber-900 mb-3">Overpayment Handling</h3>
@@ -3380,7 +3546,6 @@ const handleDownloadPaymentReport = async () => {
                     <span className="text-amber-800">Applied to Current Period:</span>
                     <span className="font-semibold text-amber-900">Ksh {overpaymentDetails.currentPeriodPayment.toLocaleString()}</span>
                   </div>
-                  
                   {overpaymentDetails.allocations.length > 0 && (
                     <div className="mt-3">
                       <p className="text-sm font-semibold text-amber-800 mb-2">Allocations:</p>
@@ -3402,7 +3567,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             )}
           </div>
-          
           <DialogFooter>
             <Button onClick={() => setShowPaymentAllocation(false)} className="bg-blue-600 hover:bg-blue-700">
               Close
@@ -3445,7 +3609,6 @@ const handleDownloadPaymentReport = async () => {
                       )}
                     </Button>
                   )}
-
                   {(isAdmin || isManager || permissions.payments.canDownloadReport) && paymentReports.length > 0 && (
                     <WhatsAppSendButton
                       tenantId={tenant.id}
@@ -3518,9 +3681,7 @@ const handleDownloadPaymentReport = async () => {
                           </div>
                         )}
                       </div>
-
                       <div className="flex flex-row lg:flex-col gap-2 shrink-0 w-full lg:w-auto mt-2 lg:mt-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
-                        
                         {report.status === 'PARTIAL' && report.arrears > 0 && (isAdmin || isManager || permissions.invoices.canCreate) && (
                           <Button
                             onClick={() => openPartialPaymentInvoiceDialog(report)}
@@ -3534,9 +3695,7 @@ const handleDownloadPaymentReport = async () => {
                             <span className="sm:hidden">Balance Invoice</span>
                           </Button>
                         )}
-
                         {(isAdmin || isManager || permissions.payments.canDelete) && (
-
                           <Button
                             onClick={() => handleDeletePaymentReport(report.id, report.paymentPeriod)}
                             variant="outline"
@@ -3676,63 +3835,62 @@ const handleDownloadPaymentReport = async () => {
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <span>All bill invoices for {tenant.fullName}</span>
                 <div className="flex gap-2 flex-wrap">
-  {(isAdmin || isManager || permissions.payments.canDownloadBillReport) && (
-    <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-gray-50">
-      <Button
-        onClick={handleDownloadBillPaymentReport}
-        disabled={generatingBillPDF || billInvoices.length === 0}
-        size="sm"
-        variant="outline"
-      >
-        {generatingBillPDF ? (
-          <>
-            <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
-            Generating...
-          </>
-        ) : (
-          <>
-            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            Bill Report
-          </>
-        )}
-      </Button>
-      <WhatsAppSendButton tenantId={tenantId} documentType="Bill Report" tenantPhone={tenant.contact} size="sm" />
-    </div>
-  )}
-
-  {canViewComprehensiveReport && (
-    <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-gray-50">
-      <Button
-        onClick={handleDownloadComprehensiveReport}
-        disabled={generatingComprehensivePDF || (paymentReports.length === 0 && billInvoices.length === 0)}
-        size="sm"
-      >
-        {generatingComprehensivePDF ? (
-          <>
-            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
-            Generating...
-          </>
-        ) : (
-          <>
-            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            Full Report
-          </>
-        )}
-      </Button>
-      <WhatsAppSendButton tenantId={tenantId} documentType="Full Report" tenantPhone={tenant.contact} size="sm" />
-    </div>
-  )}
-</div>
+                  {(isAdmin || isManager || permissions.payments.canDownloadBillReport) && (
+                    <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-gray-50">
+                      <Button
+                        onClick={handleDownloadBillPaymentReport}
+                        disabled={generatingBillPDF || billInvoices.length === 0}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {generatingBillPDF ? (
+                          <>
+                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Generating...
+                          </>
+                        ) : (
+                          <>
+                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Bill Report
+                          </>
+                        )}
+                      </Button>
+                      <WhatsAppSendButton tenantId={tenantId} documentType="Bill Report" tenantPhone={tenant.contact} size="sm" />
+                    </div>
+                  )}
+                  {canViewComprehensiveReport && (
+                    <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-gray-50">
+                      <Button
+                        onClick={handleDownloadComprehensiveReport}
+                        disabled={generatingComprehensivePDF || (paymentReports.length === 0 && billInvoices.length === 0 && (!invoices || invoices.length === 0))}
+                        size="sm"
+                      >
+                        {generatingComprehensivePDF ? (
+                          <>
+                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Generating...
+                          </>
+                        ) : (
+                          <>
+                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Full Report
+                          </>
+                        )}
+                      </Button>
+                      <WhatsAppSendButton tenantId={tenantId} documentType="Full Report" tenantPhone={tenant.contact} size="sm" />
+                    </div>
+                  )}
+                </div>
               </div>
             </DialogDescription>
           </DialogHeader>
@@ -3807,9 +3965,7 @@ const handleDownloadPaymentReport = async () => {
                     </div>
                     <div className="flex flex-col gap-2 mt-4">
                       {/* Delete Button - Only visible for ADMIN and MANAGER */}
-                     
                       {(isAdmin || isManager) && (
-                        
                         <Button
                           onClick={() => handleDeleteBillInvoice(billInvoice.id, billInvoice.invoiceNumber)}
                           variant="outline"
@@ -3855,7 +4011,6 @@ const handleDownloadPaymentReport = async () => {
               </DialogDescription>
             </DialogHeader>
           </div>
-          
           <div className="flex-1 overflow-y-auto pr-2 -mr-2">
             <div className="space-y-6 py-4 pr-2">
               <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
@@ -3887,7 +4042,6 @@ const handleDownloadPaymentReport = async () => {
                   </div>
                 </div>
               </div>
-
               <div className="space-y-2">
                 <Label htmlFor="demand-notes" className="text-sm font-medium text-gray-700">
                   Additional Notes (Optional)
@@ -3906,7 +4060,6 @@ const handleDownloadPaymentReport = async () => {
                   These notes will be incorporated into the demand letter content
                 </p>
               </div>
-
               <div className="space-y-2 p-4 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-sm font-semibold text-blue-800">The demand letter will include:</p>
                 <ul className="text-sm text-blue-700 space-y-1 list-disc list-inside">
@@ -3917,7 +4070,6 @@ const handleDownloadPaymentReport = async () => {
                   <li>Legal notice and consequences</li>
                 </ul>
               </div>
-              
               <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
                 <p className="text-sm font-semibold text-gray-800 mb-2">Important Reminders:</p>
                 <ul className="text-sm text-gray-600 space-y-1 list-disc list-inside">
@@ -3929,7 +4081,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             </div>
           </div>
-          
           <DialogFooter className="shrink-0 pt-4 border-t border-gray-200">
             <Button
               variant="outline"
@@ -3975,7 +4126,6 @@ const handleDownloadPaymentReport = async () => {
               Overdue invoices for {tenant.fullName}
             </DialogDescription>
           </DialogHeader>
-          
           <div className="space-y-4 py-4">
             {loadingOutstanding ? (
               <div className="flex items-center justify-center py-12">
@@ -4005,7 +4155,6 @@ const handleDownloadPaymentReport = async () => {
                     </div>
                   </div>
                 </div>
-
                 <div className="grid gap-4">
                   {overdueInvoices.map((invoice) => (
                     <motion.div
@@ -4030,7 +4179,6 @@ const handleDownloadPaymentReport = async () => {
                             <p className="text-lg font-bold text-red-700">Ksh {invoice.balance.toLocaleString()}</p>
                           </div>
                         </div>
-                        
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                           <div>
                             <p className="text-gray-500 font-medium">Period</p>
@@ -4055,7 +4203,6 @@ const handleDownloadPaymentReport = async () => {
                             </p>
                           </div>
                         </div>
-                        
                         <div className="grid grid-cols-2 gap-4 text-sm">
                           <div>
                             <p className="text-gray-500 font-medium">Total Due</p>
@@ -4066,7 +4213,6 @@ const handleDownloadPaymentReport = async () => {
                             <p className="text-green-700 font-semibold">Ksh {invoice.amountPaid.toLocaleString()}</p>
                           </div>
                         </div>
-                        
                         {invoice.notes && (
                           <div className="text-sm">
                             <p className="text-gray-500 font-medium">Notes</p>
@@ -4080,7 +4226,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             )}
           </div>
-          
           <DialogFooter>
             <Button
               variant="outline"
@@ -4150,7 +4295,7 @@ const handleDownloadPaymentReport = async () => {
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                           <WhatsAppSendButton
+                          <WhatsAppSendButton
                             tenantId={tenantId}
                             documentType="Demand Letter"
                             documentId={letter.id}
@@ -4180,10 +4325,7 @@ const handleDownloadPaymentReport = async () => {
 
       {/* Freeze / Unfreeze Dialog */}
       <Dialog open={freezeDialogOpen} onOpenChange={setFreezeDialogOpen}>
-        {/* 1. Added max-h-[90vh], flex, flex-col, and overflow-hidden to constrain height and enable inner scrolling */}
         <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col overflow-hidden">
-          
-          {/* 2. Added shrink-0 to prevent the header from being squished */}
           <div className="shrink-0">
             <DialogHeader>
               <DialogTitle className="text-2xl font-bold text-heading-color">
@@ -4196,8 +4338,6 @@ const handleDownloadPaymentReport = async () => {
               </DialogDescription>
             </DialogHeader>
           </div>
-
-          {/* 3. Added flex-1 and overflow-y-auto to make ONLY this section scrollable. Added pr-2 so the scrollbar doesn't overlap text. */}
           <div className="space-y-6 py-4 flex-1 overflow-y-auto pr-2">
             {freezeAction === 'freeze' ? (
               <>
@@ -4216,7 +4356,6 @@ const handleDownloadPaymentReport = async () => {
                     Rent stops accruing from this date. Defaults to today if left empty.
                   </p>
                 </div>
-
                 <div className="space-y-2">
                   <Label htmlFor="freezeEndDate" className="text-sm font-semibold text-gray-800">
                     Freeze End Date (Optional)
@@ -4250,7 +4389,6 @@ const handleDownloadPaymentReport = async () => {
                 </p>
               </div>
             )}
-
             <div className="space-y-2">
               <Label htmlFor="freezeReason" className="text-sm font-semibold text-gray-800">
                 Reason (Optional)
@@ -4267,7 +4405,6 @@ const handleDownloadPaymentReport = async () => {
                 className="min-h-20 text-gray-800"
               />
             </div>
-
             {freezeAction === 'freeze' && (
               <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
                 <div className="flex items-start gap-2">
@@ -4286,8 +4423,6 @@ const handleDownloadPaymentReport = async () => {
               </div>
             )}
           </div>
-
-          {/* 4. Added shrink-0, border-t, and pt-4 to keep the footer fixed at the bottom with a subtle separator */}
           <DialogFooter className="shrink-0 border-t pt-4 mt-auto">
             <Button
               variant="outline"

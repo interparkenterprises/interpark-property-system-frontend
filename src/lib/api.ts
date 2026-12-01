@@ -469,6 +469,19 @@ export const authAPI = {
     }
   },
 
+  getPortalUserByProfile: async (
+    role: 'LANDLORD' | 'TENANT' | 'SERVICE_PROVIDER',
+    profileId: string
+  ): Promise<{ user: User | null }> => {
+    try {
+      const response = await api.get(
+        `/auth/users/by-profile/${role}/${profileId}`
+      );
+      return response.data;
+    } catch (error) {
+      return handleApiError(error);
+    }
+  },
   // Reactivate a suspended portal user.
   reactivatePortalUser: async (
     userId: string
@@ -519,7 +532,8 @@ export const landlordsAPI = {
   getAll: async (): Promise<Landlord[]> => {
     try {
       const response = await api.get('/landlords');
-      return response.data;
+      // Backend returns { success, data } OR a bare array depending on endpoint
+      return response.data?.data ?? response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -527,7 +541,7 @@ export const landlordsAPI = {
   getById: async (id: string): Promise<Landlord> => {
     try {
       const response = await api.get(`/landlords/${id}`);
-      return response.data;
+      return response.data?.data ?? response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -535,7 +549,7 @@ export const landlordsAPI = {
   create: async (data: Partial<Landlord>): Promise<Landlord> => {
     try {
       const response = await api.post('/landlords', data);
-      return response.data;
+      return response.data?.data ?? response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -543,7 +557,7 @@ export const landlordsAPI = {
   update: async (id: string, data: Partial<Landlord>): Promise<Landlord> => {
     try {
       const response = await api.put(`/landlords/${id}`, data);
-      return response.data;
+      return response.data?.data ?? response.data;
     } catch (error) {
       return handleApiError(error);
     }
