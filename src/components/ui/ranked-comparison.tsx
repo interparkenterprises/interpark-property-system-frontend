@@ -38,6 +38,7 @@ export function RankedComparison({
   labelHeading = 'Item',
   emptyMessage = 'No comparison data is available.',
   className,
+  onItemClick,
 }: {
   items: RankedComparisonItem[]
   columns: RankedComparisonColumn[]
@@ -47,6 +48,7 @@ export function RankedComparison({
   labelHeading?: string
   emptyMessage?: string
   className?: string
+  onItemClick?: (item: RankedComparisonItem) => void
 }) {
   const rows = items.slice(0, maxItems)
   if (!rows.length) return <div className="flex h-full min-h-48 items-center justify-center text-center text-sm text-muted-foreground">{emptyMessage}</div>
@@ -65,7 +67,7 @@ export function RankedComparison({
       </div>
       <div className="divide-y divide-border">
         {rows.map((item, index) => (
-          <div key={item.id} className={cn('grid items-center gap-x-3 gap-y-1.5 py-2.5', gridClass)}>
+          <div key={item.id} role={onItemClick ? 'button' : undefined} tabIndex={onItemClick ? 0 : undefined} onClick={() => onItemClick?.(item)} onKeyDown={(event) => { if (onItemClick && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onItemClick(item) } }} className={cn('grid items-center gap-x-3 gap-y-1.5 py-2.5', gridClass, onItemClick && 'cursor-pointer rounded-md px-1 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
             <div className="flex min-w-0 items-center gap-2">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[0.65rem] font-medium text-muted-foreground">{index + 1}</span>
               <span className="truncate text-sm font-medium text-foreground">{item.label}</span>

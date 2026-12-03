@@ -44,7 +44,7 @@ export function AnalyticsOverview({ data, filters, occupancy, tenants, access, l
       <div className="grid min-w-0 gap-6 lg:grid-cols-2 xl:grid-cols-3">
         {access.occupancy && <OccupancyPanel data={occupancy} asOf={filters.asOf} loading={loading.occupancy} error={errors.occupancy} onRetry={onRetry} />}
         {access.tenants && <TenantMovementPanel data={tenants} loading={loading.tenants} error={errors.tenants} onRetry={onRetry} />}
-        {access.properties && <PropertyPerformancePanel data={data?.revenue} loading={loading.properties} error={errors.properties} onRetry={onRetry} />}
+        {access.properties && <PropertyPerformancePanel data={data?.revenue} filters={filters} loading={loading.properties} error={errors.properties} onRetry={onRetry} />}
       </div>
     </div>
   )

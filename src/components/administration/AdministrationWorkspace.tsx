@@ -22,8 +22,8 @@ export function AdministrationWorkspace({ children, activeTab = 'users' }: Admin
     }}>
       <TabsList aria-label="User Settings sections">
         {canManageUsers && <TabsTrigger value="users">Users</TabsTrigger>}
-        {canManageRoles && <TabsTrigger value="create-role">Create Roles</TabsTrigger>}
-        {canManageUsers && <TabsTrigger value="create-user">Create Managed User</TabsTrigger>}
+        {canManageRoles && !canManageUsers && <TabsTrigger value="create-role">Create Roles</TabsTrigger>}
+        {canManageUsers && <TabsTrigger value="create-user">{canManageRoles ? 'Create User & Role' : 'Create Managed User'}</TabsTrigger>}
         {canManageRoles && <TabsTrigger value="roles">Role Management</TabsTrigger>}
       </TabsList>
       <TabsContent value={activeTab} className="pt-4">{children}</TabsContent>

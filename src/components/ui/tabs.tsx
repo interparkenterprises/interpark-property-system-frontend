@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type TabsOrientation = 'horizontal' | 'vertical'
@@ -75,6 +76,27 @@ export interface TabsListProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export function TabsList({ variant = 'default', className, onKeyDown, children, ...props }: TabsListProps) {
   const { orientation } = useTabsContext('TabsList')
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const [canScrollRight, setCanScrollRight] = React.useState(false)
+
+  const updateScrollAffordance = React.useCallback(() => {
+    const element = listRef.current
+    if (!element || orientation !== 'horizontal') return setCanScrollRight(false)
+    setCanScrollRight(element.scrollWidth - element.clientWidth - element.scrollLeft > 2)
+  }, [orientation])
+
+  React.useEffect(() => {
+    updateScrollAffordance()
+    const element = listRef.current
+    if (!element) return
+    const observer = new ResizeObserver(updateScrollAffordance)
+    observer.observe(element)
+    element.addEventListener('scroll', updateScrollAffordance, { passive: true })
+    return () => {
+      observer.disconnect()
+      element.removeEventListener('scroll', updateScrollAffordance)
+    }
+  }, [children, updateScrollAffordance])
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
@@ -103,23 +125,37 @@ export function TabsList({ variant = 'default', className, onKeyDown, children, 
 
   return (
     <TabsListVariantContext.Provider value={variant}>
-      <div
-        role="tablist"
-        aria-orientation={orientation}
-        data-orientation={orientation}
-        data-variant={variant}
-        className={cn(
-          'inline-flex h-9 w-fit max-w-full shrink-0 items-center justify-start overflow-x-auto text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-          orientation === 'vertical' && 'h-auto w-fit flex-col items-stretch overflow-visible',
-          variant === 'default' && 'rounded-lg bg-muted p-[3px]',
-          variant === 'line' && 'justify-start gap-1 border-b border-border bg-transparent p-0',
-          variant === 'line' && orientation === 'vertical' && 'border-b-0 border-l',
-          className,
+      <div className={cn('relative max-w-full shrink-0', orientation === 'vertical' && 'w-fit')}>
+        <div
+          ref={listRef}
+          role="tablist"
+          aria-orientation={orientation}
+          data-orientation={orientation}
+          data-variant={variant}
+          className={cn(
+            'inline-flex h-9 w-fit max-w-full shrink-0 items-center justify-start overflow-x-auto text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            orientation === 'vertical' && 'h-auto w-fit flex-col items-stretch overflow-visible',
+            variant === 'default' && 'rounded-lg bg-muted p-[3px]',
+            variant === 'line' && 'justify-start gap-1 border-b border-border bg-transparent p-0',
+            variant === 'line' && orientation === 'vertical' && 'border-b-0 border-l',
+            canScrollRight && 'pr-10 sm:pr-0',
+            className,
+          )}
+          onKeyDown={handleKeyDown}
+          {...props}
+        >
+          {children}
+        </div>
+        {orientation === 'horizontal' && canScrollRight && (
+          <button
+            type="button"
+            aria-label="Show more tabs"
+            className="absolute right-0 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-background/95 text-muted-foreground shadow-sm backdrop-blur hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+            onClick={() => listRef.current?.scrollBy({ left: Math.max(160, listRef.current.clientWidth * 0.75), behavior: 'smooth' })}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
         )}
-        onKeyDown={handleKeyDown}
-        {...props}
-      >
-        {children}
       </div>
     </TabsListVariantContext.Provider>
   )

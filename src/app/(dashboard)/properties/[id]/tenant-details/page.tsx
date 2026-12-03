@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo, JSX } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
-import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, CreatePaymentReportRequest } from '@/types';
+import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, CreatePaymentReportRequest, TenantLeftReason } from '@/types';
 import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI, tenantReportsAPI } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog,  DialogContent,  DialogDescription,  DialogFooter,  DialogHeader,  DialogTitle,} from '@/components/ui/dialog';
@@ -27,6 +27,7 @@ import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
 import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildBillingPeriods, normalizePaymentPeriod } from '@/lib/paymentPeriods';
+import JSZip from 'jszip';
 
 function saveBlob(blob: Blob, filename: string) {
   const url = window.URL.createObjectURL(blob);
@@ -123,6 +124,7 @@ export default function TenantDetailPage() {
   const canViewOverdueInvoices = isAdmin || isManager || hasPermission(PermissionCode.VIEW_OVERDUE_INVOICES);
   
   const canViewComprehensiveReport = isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT);
+  const canDeleteTenant = isAdmin || isManager || hasPermission(PermissionCode.DELETE_TENANT);
   
   // State declarations
   const [tenant, setTenant] = useState<Tenant | null>(null);
@@ -138,9 +140,11 @@ export default function TenantDetailPage() {
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const [showCreatePaymentDialog, setShowCreatePaymentDialog] = useState(false);
   const [showDemandLetterDialog, setShowDemandLetterDialog] = useState(false);
-  const [generatingPDF, setGeneratingPDF] = useState(false);
-  const [generatingBillPDF, setGeneratingBillPDF] = useState(false);
-  const [generatingComprehensivePDF, setGeneratingComprehensivePDF] = useState(false);
+  const [selectedReports, setSelectedReports] = useState<string[]>([]);
+  const [downloadingReports, setDownloadingReports] = useState(false);
+  const [showDeleteTenantDialog, setShowDeleteTenantDialog] = useState(false);
+  const [deletingTenant, setDeletingTenant] = useState(false);
+  const [leftReason, setLeftReason] = useState('');
   const [generating, setGenerating] = useState(false);
   const [creatingPayment, setCreatingPayment] = useState(false);
   const [createMissingInvoices, setCreateMissingInvoices] = useState<boolean>(true);
@@ -670,76 +674,46 @@ export default function TenantDetailPage() {
     }
   };
 
-const handleDownloadPaymentReport = async () => {
-  if (!tenant) return;
-
-  if (!canDownloadPaymentReports) {
-    toast.error('You do not have permission to download payment reports');
-    return;
+  const handleBatchDownloadReports = async () => {
+    if (!tenant || !selectedReports.length) return
+    const reports = [
+      { id: 'payment', filename: `Payment_Reports_${tenant.fullName.replace(/\s+/g, '_')}.pdf`, download: () => tenantReportsAPI.downloadPaymentReport(tenant.id) },
+      { id: 'bill', filename: `Bill_Report_${tenant.fullName.replace(/\s+/g, '_')}.pdf`, download: () => tenantReportsAPI.downloadBillReport(tenant.id) },
+      { id: 'comprehensive', filename: `Comprehensive_Report_${tenant.fullName.replace(/\s+/g, '_')}.pdf`, download: () => tenantReportsAPI.downloadComprehensiveReport(tenant.id) },
+    ].filter((report) => selectedReports.includes(report.id))
+    setDownloadingReports(true)
+    try {
+      const results = await Promise.allSettled(reports.map(async (report) => ({ ...report, blob: await report.download() })))
+      const failures = results.filter((result) => result.status === 'rejected')
+      const completed = results.filter((result): result is PromiseFulfilledResult<{ id: string; filename: string; download: () => Promise<Blob>; blob: Blob }> => result.status === 'fulfilled')
+      if (!completed.length) throw new Error('None of the selected reports could be generated.')
+      const zip = new JSZip()
+      completed.forEach(({ value }) => zip.file(value.filename, value.blob))
+      saveBlob(await zip.generateAsync({ type: 'blob' }), `Tenant_Reports_${tenant.fullName.replace(/\s+/g, '_')}.zip`)
+      if (failures.length) toast.warning(`${completed.length} report(s) downloaded; ${failures.length} selected report(s) failed. Please retry the failed selection.`)
+      else toast.success(`${completed.length} report(s) downloaded in one ZIP.`)
+    } catch (error) {
+      console.error('Error downloading tenant report batch:', error)
+      toast.error(error instanceof Error ? error.message : 'The selected reports could not be downloaded.')
+    } finally {
+      setDownloadingReports(false)
+    }
   }
 
-  try {
-    setGeneratingPDF(true);
-    toast.loading('Generating payment report PDF...');
-    saveBlob(await tenantReportsAPI.downloadPaymentReport(tenant.id), `Payment_Reports_${tenant.fullName.replace(/\s+/g, '_')}.pdf`);
-    toast.dismiss();
-    toast.success('Payment report downloaded successfully!');
-  } catch (error) {
-    console.error('Error downloading payment report:', error);
-    toast.dismiss();
-    toast.error('Failed to download payment report');
-  } finally {
-    setGeneratingPDF(false);
+  const handleDeleteTenant = async () => {
+    if (!tenant) return
+    setDeletingTenant(true)
+    try {
+      await tenantsAPI.delete(tenant.id, { leftReason: (leftReason || undefined) as TenantLeftReason | undefined })
+      toast.success(`${tenant.fullName} was marked as LEFT. Their financial and document history was preserved.`)
+      setShowDeleteTenantDialog(false)
+      router.push(tenantWorkspaceHref)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Tenant could not be marked as left.')
+    } finally {
+      setDeletingTenant(false)
+    }
   }
-};
-
-  const handleDownloadBillPaymentReport = async () => {
-    if (!tenant) return;
-    
-    if (!canDownloadBillInvoices) {
-      toast.error('You do not have permission to download bill invoices');
-      return;
-    }
-
-    try {
-      setGeneratingBillPDF(true);
-      toast.loading('Generating bill payment report PDF...');
-      saveBlob(await tenantReportsAPI.downloadBillReport(tenant.id), `Bill_Report_${tenant.fullName.replace(/\s+/g, '_')}.pdf`);
-      toast.dismiss();
-      toast.success('Bill payment report downloaded successfully!');
-    } catch (error) {
-      console.error('Error generating bill payment report:', error);
-      toast.dismiss();
-      toast.error('Failed to generate bill payment report');
-    } finally {
-      setGeneratingBillPDF(false);
-    }
-  };
-
-  const handleDownloadComprehensiveReport = async () => {
-    if (!tenant) return;
-
-    if (!canViewComprehensiveReport) {
-      toast.error('You do not have permission to download comprehensive reports');
-      return;
-    }
-
-    try {
-      setGeneratingComprehensivePDF(true);
-      toast.loading('Generating comprehensive report PDF...');
-      
-      saveBlob(await tenantReportsAPI.downloadComprehensiveReport(tenant.id), `Comprehensive_Report_${tenant.fullName.replace(/\s+/g, '_')}.pdf`);
-      
-      toast.dismiss();
-      toast.success('Comprehensive report downloaded successfully!');
-    } catch (error) {
-      console.error('Error generating comprehensive report:', error);
-      toast.dismiss();
-      toast.error('Failed to generate comprehensive report');
-    } finally {
-      setGeneratingComprehensivePDF(false);
-    }
-  };
 
   const getStatusColor = (status: InvoiceStatus) => {
     switch (status) {
@@ -1038,11 +1012,7 @@ const handleDownloadPaymentReport = async () => {
             {tenant.fullName.charAt(0).toUpperCase()}
           </div>
         }
-        actions={
-          <Button variant="outline" onClick={() => router.push(tenantWorkspaceHref)}>
-            Back to tenants
-          </Button>
-        }
+        actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => router.push(tenantWorkspaceHref)}>Back to tenants</Button>{canDeleteTenant && <Button variant="destructive" onClick={() => setShowDeleteTenantDialog(true)}>Delete tenant</Button>}</div>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1060,15 +1030,21 @@ const handleDownloadPaymentReport = async () => {
         </Card>
       </div>
 
-      <TenantFreezePanel
-        tenant={tenant}
-        canManage={isAdmin || isManager}
-        onTenantChange={setTenant}
-        onFinancialRefresh={async () => {
-          await Promise.all([fetchInvoices(), fetchPaymentReports(), fetchOutstandingInvoices()]);
-        }}
-      />
+      {quickActions.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Quick actions</CardTitle>
+            <CardDescription>Create an invoice, record a payment or generate a demand letter.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {quickActions.map((action, index) => (
+              <Button key={action.id} variant={index === 0 ? 'default' : 'outline'} className="justify-start sm:justify-center" onClick={action.onClick}>{action.icon}{action.label}</Button>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
+      <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Financial records</CardTitle>
@@ -1096,27 +1072,27 @@ const handleDownloadPaymentReport = async () => {
         </CardContent>
       </Card>
 
-      {quickActions.length > 0 && (
+      {(canDownloadPaymentReports || canDownloadBillInvoices || canViewComprehensiveReport) && (
         <Card>
-          <CardHeader>
-            <CardTitle>Quick actions</CardTitle>
-            <CardDescription>Create an invoice, record a payment or generate a demand letter.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            {quickActions.map((action, index) => (
-              <Button
-                key={action.id}
-                variant={index === 0 ? 'default' : 'outline'}
-                className="justify-start sm:justify-center"
-                onClick={action.onClick}
-              >
-                {action.icon}
-                {action.label}
-              </Button>
-            ))}
+          <CardHeader><CardTitle>Report generation</CardTitle><CardDescription>Select the reports to include in one ZIP download. The consolidated payment report includes this tenant’s full payment-report history; it does not follow table searches or active client-side filters.</CardDescription></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              {canDownloadPaymentReports && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('payment')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'payment'] : current.filter((id) => id !== 'payment'))} />Consolidated payment report (full history)</label>}
+              {canDownloadBillInvoices && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('bill')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'bill'] : current.filter((id) => id !== 'bill'))} />Bill payment report</label>}
+              {canViewComprehensiveReport && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('comprehensive')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'comprehensive'] : current.filter((id) => id !== 'comprehensive'))} />Comprehensive report</label>}
+            </div>
+            <Button className="w-full sm:w-auto" disabled={!selectedReports.length || downloadingReports} loading={downloadingReports} onClick={() => void handleBatchDownloadReports()}>Download selected reports</Button>
           </CardContent>
         </Card>
       )}
+      </div>
+
+      <TenantFreezePanel
+        tenant={tenant}
+        canManage={isAdmin || isManager}
+        onTenantChange={setTenant}
+        onFinancialRefresh={async () => { await Promise.all([fetchInvoices(), fetchPaymentReports(), fetchOutstandingInvoices()]) }}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -1191,22 +1167,19 @@ const handleDownloadPaymentReport = async () => {
         )}
       </div>
 
-      {(canDownloadPaymentReports || canDownloadBillInvoices || canViewComprehensiveReport) && (
-        <Card>
-          <CardHeader><CardTitle>Reports</CardTitle><CardDescription>Download the existing tenant financial reports.</CardDescription></CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {canDownloadPaymentReports && <Button variant="outline" disabled={generatingPDF} onClick={handleDownloadPaymentReport}>Payment report</Button>}
-            {canDownloadBillInvoices && <Button variant="outline" disabled={generatingBillPDF} onClick={handleDownloadBillPaymentReport}>Bill payment report</Button>}
-            {canViewComprehensiveReport && <Button variant="outline" disabled={generatingComprehensivePDF} onClick={handleDownloadComprehensiveReport}>Comprehensive report</Button>}
-          </CardContent>
-        </Card>
-      )}
-
       <AttachmentSection
         tenantId={tenantId}
         isAdmin={isAdmin}
         isManager={isManager}
       />
+
+      <Dialog open={showDeleteTenantDialog} onOpenChange={setShowDeleteTenantDialog}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Mark tenant as left?</DialogTitle><DialogDescription>This does not erase the tenant. It changes their status to LEFT, records the departure date and preserves invoices, payments, documents and other history.</DialogDescription></DialogHeader>
+          <div className="px-5 py-4"><Label htmlFor="left-reason">Reason for leaving (optional)</Label><Select value={leftReason} onValueChange={setLeftReason}><SelectTrigger id="left-reason" className="mt-2"><SelectValue placeholder="Select a reason" /></SelectTrigger><SelectContent><SelectItem value="VOLUNTARY">Voluntary</SelectItem><SelectItem value="LEASE_EXPIRED">Lease expired</SelectItem><SelectItem value="EVICTED">Evicted</SelectItem><SelectItem value="NON_PAYMENT">Non-payment</SelectItem><SelectItem value="TRANSFERRED">Transferred</SelectItem><SelectItem value="DECEASED">Deceased</SelectItem><SelectItem value="OTHER">Other</SelectItem></SelectContent></Select></div>
+          <DialogFooter><Button variant="outline" onClick={() => setShowDeleteTenantDialog(false)} disabled={deletingTenant}>Cancel</Button><Button variant="destructive" loading={deletingTenant} onClick={() => void handleDeleteTenant()}>Mark as left</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Generate Invoice Dialog */}
       <Dialog open={showInvoiceDialog} onOpenChange={setShowInvoiceDialog}>

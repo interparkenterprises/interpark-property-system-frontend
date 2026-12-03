@@ -26,13 +26,10 @@ export function CreateRolesWorkspace() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [success, setSuccess] = useState<string>()
+  const [creatingRole, setCreatingRole] = useState(false)
   const requestedMode = searchParams.get('mode') ?? searchParams.get('tab')
   const requestedManagedUser = requestedMode ? managedUserModes.has(requestedMode) : false
-  const activeTab = requestedManagedUser && canManageUsers
-    ? 'create-user'
-    : canManageRoles
-      ? 'create-role'
-      : 'create-user'
+  const activeTab = canManageUsers ? 'create-user' : 'create-role'
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -71,7 +68,7 @@ export function CreateRolesWorkspace() {
   useEffect(() => {
     if (requestedManagedUser && !canManageUsers && canManageRoles) {
       router.replace('/roles/create')
-    } else if (!requestedManagedUser && !canManageRoles && canManageUsers) {
+    } else if (!requestedManagedUser && canManageUsers) {
       router.replace('/roles/create?mode=user')
     }
   }, [canManageRoles, canManageUsers, requestedManagedUser, router])
@@ -84,6 +81,7 @@ export function CreateRolesWorkspace() {
       .catch((refreshError) => setError(refreshError instanceof Error ? refreshError.message : 'The role list could not be refreshed.'))
     if (canManageUsers) {
       setSelectedRoleId(createdRole.id)
+      setCreatingRole(false)
       router.push('/roles/create?mode=user')
     }
   }
@@ -133,8 +131,8 @@ export function CreateRolesWorkspace() {
             </div>
           ) : (
             <>
-              {canManageRoles && (
-                <div hidden={activeTab !== 'create-role'}>
+              {canManageRoles && !canManageUsers && (
+                <div>
                   <CreateCustomRoleForm
                     permissions={permissions}
                     properties={properties}
@@ -143,15 +141,21 @@ export function CreateRolesWorkspace() {
                 </div>
               )}
               {canManageUsers && (
-                <div hidden={activeTab !== 'create-user'}>
+                <div className="space-y-5">
                   <CreateManagedUserForm
                     roles={roles}
                     selectedRoleId={selectedRoleId}
                     onSelectedRoleChange={setSelectedRoleId}
                     canCreateRoles={canManageRoles}
-                    onCreateNewRole={() => router.push('/roles/create')}
+                    onCreateNewRole={() => setCreatingRole(true)}
                     onCreated={handleUserCreated}
                   />
+                  {canManageRoles && creatingRole && (
+                    <section className="rounded-lg border border-border bg-muted/20 p-4 sm:p-5">
+                      <div className="mb-5"><h2 className="text-base font-semibold">Create a role for this user</h2><p className="mt-1 text-sm text-muted-foreground">The role is saved first, then automatically selected above. Your user details stay in place if saving the role or user needs a retry.</p></div>
+                      <CreateCustomRoleForm permissions={permissions} properties={properties} onCreated={handleRoleCreated} />
+                    </section>
+                  )}
                 </div>
               )}
             </>

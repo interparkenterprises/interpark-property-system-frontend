@@ -30,7 +30,7 @@ type Row = Invoice | PaymentReport | BillInvoice | DemandLetter
 
 const pageMeta: Record<TenantFinancialPageKind, { title: string; description: string; empty: string }> = {
   invoices: { title: 'Invoices', description: 'Rent invoices, balances and payment status for this tenant.', empty: 'No invoices found' },
-  'payment-reports': { title: 'Payment reports', description: 'Recorded rent payments and the balances they produced.', empty: 'No payment reports found' },
+  'payment-reports': { title: 'Payment reports', description: 'Recorded rent payments and the balances they produced. Use Report Generation on Tenant Details for the consolidated payment history.', empty: 'No payment reports found' },
   'bill-invoices': { title: 'Bill invoices', description: 'Utility and service bill invoices issued to this tenant.', empty: 'No bill invoices found' },
   'demand-letters': { title: 'Demand letters', description: 'Demand notices generated for outstanding tenant balances.', empty: 'No demand letters found' },
   'overdue-invoices': { title: 'Overdue invoices', description: 'Invoices with an outstanding balance beyond their due date.', empty: 'No overdue invoices found' },
@@ -225,6 +225,19 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
     }
   }
 
+  async function downloadPaymentReport() {
+    if (!tenant) return
+    try {
+      setDownloadingAll(true)
+      saveBlob(await tenantReportsAPI.downloadPaymentReport(tenant.id), `Payment_Reports_${tenant.fullName.replace(/\s+/g, '_')}.pdf`)
+      toast.success('Payment report downloaded')
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : 'Failed to download payment report')
+    } finally {
+      setDownloadingAll(false)
+    }
+  }
+
   function openPartialInvoice(report: PaymentReport) {
     setPartialReport(report)
     setPartialDueDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0])
@@ -269,19 +282,6 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
       toast.error(caught instanceof Error ? caught.message : 'Failed to record payment')
     } finally {
       setBusyId(null)
-    }
-  }
-
-  async function downloadPaymentReport() {
-    if (!tenant) return
-    try {
-      setDownloadingAll(true)
-      saveBlob(await tenantReportsAPI.downloadPaymentReport(tenant.id), `Payment_Reports_${tenant.fullName.replace(/\s+/g, '_')}.pdf`)
-      toast.success('Payment report downloaded')
-    } catch (caught) {
-      toast.error(caught instanceof Error ? caught.message : 'Failed to download payment report')
-    } finally {
-      setDownloadingAll(false)
     }
   }
 
@@ -387,9 +387,12 @@ function FinancialTable({ kind, rows, tenant, busyId, receiptByInvoiceId, canDel
                   {kind === 'bill-invoices' && canPayBillInvoices && (row as BillInvoice).balance > 0 && (
                     <Button size="sm" variant="outline" onClick={() => onPayBillInvoice(row as BillInvoice)}>Record payment</Button>
                   )}
-                  {canDownload && <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => onDownload(row)} aria-label={`Download ${display.reference}`}><Download className="size-4" /></Button>}
+                  {canDownload && kind !== 'payment-reports' && <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => onDownload(row)} aria-label={`Download ${display.reference}`}><Download className="size-4" /></Button>}
+                  {kind === 'payment-reports' && canDownload && ((row as PaymentReport).receiptUrl || (row as PaymentReport).receiptNumber) && (
+                    <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => onDownloadReceipt(row as PaymentReport)}>Download receipt</Button>
+                  )}
                   {kind === 'invoices' && receiptByInvoiceId.has(row.id) && (
-                    <Button size="sm" variant="outline" disabled={busyId === receiptByInvoiceId.get(row.id)?.id} onClick={() => { const report = receiptByInvoiceId.get(row.id); if (report) onDownloadReceipt(report) }}>Receipt</Button>
+                    <Button size="sm" variant="outline" disabled={busyId === receiptByInvoiceId.get(row.id)?.id} onClick={() => { const report = receiptByInvoiceId.get(row.id); if (report) onDownloadReceipt(report) }}>Download receipt</Button>
                   )}
                   {canDelete && (kind === 'invoices' || kind === 'payment-reports' || kind === 'bill-invoices') && (
                     <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => onDelete(row)} aria-label={`Delete ${display.reference}`} className="text-destructive hover:text-destructive"><Trash2 className="size-4" /></Button>
