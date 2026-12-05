@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Download, Eye, FileCheck2, Pencil, Plus, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { FileCheck2, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { ActivationRequest } from '@/types'
 import { PermissionCode } from '@/types'
 import { activationsAPI } from '@/lib/api'
 import { createActivationRequestPdf } from '@/lib/activationPdf'
-import { downloadBlob } from '@/lib/documentDownload'
+import { activationRequestFilename } from '@/lib/financialFilename'
+import { PropertyDocumentActions, type SavedPropertyDocument } from '../PropertyDocumentActions'
 import ActivationForm from '@/components/forms/ActivationForm'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { Badge } from '@/components/ui/badge'
@@ -19,13 +19,21 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 interface PropertyActivationsTabProps { propertyId: string; propertyName: string }
 
+async function loadActivationDocument(id: string): Promise<SavedPropertyDocument> {
+  const activation = await activationsAPI.getById(id)
+  return {
+    filename: activationRequestFilename(activation.requestNumber),
+    originalUrl: activation.documentUrl,
+    render: () => createActivationRequestPdf(activation),
+  }
+}
+
 export function PropertyActivationsTab({ propertyId, propertyName }: PropertyActivationsTabProps) {
   const [activationRequests, setActivationRequests] = useState<ActivationRequest[]>([])
   const [activationsLoading, setActivationsLoading] = useState(true)
   const [showActivationForm, setShowActivationForm] = useState(false)
   const [editingActivation, setEditingActivation] = useState<ActivationRequest | null>(null)
   const [deletingActivationId, setDeletingActivationId] = useState<string | null>(null)
-  const [downloadingActivationId, setDownloadingActivationId] = useState<string | null>(null)
 
   const fetchActivations = useCallback(async () => {
     setActivationsLoading(true)
@@ -54,29 +62,6 @@ export function PropertyActivationsTab({ propertyId, propertyName }: PropertyAct
 
   const closeForm = () => { setShowActivationForm(false); setEditingActivation(null) }
   const handleSuccess = () => { closeForm(); void fetchActivations() }
-  const handleView = async (activationId: string) => {
-    try {
-      const activation = await activationsAPI.getById(activationId)
-      if (activation.documentUrl) window.open(activation.documentUrl, '_blank')
-    } catch (error) {
-      console.error('Error viewing activation:', error)
-    }
-  }
-  const handleDownload = async (activationId: string, requestNumber: string) => {
-    if (downloadingActivationId) return
-    setDownloadingActivationId(activationId)
-    try {
-      const activation = await activationsAPI.getById(activationId)
-      const pdfBlob = await createActivationRequestPdf(activation)
-      downloadBlob(pdfBlob, `activation-request-${requestNumber}.pdf`)
-      toast.success('Activation request download initiated.')
-    } catch (error) {
-      console.error('Error downloading activation:', error)
-      toast.error(error instanceof Error ? error.message : 'Unable to download the activation request. Please try again.')
-    } finally {
-      setDownloadingActivationId(null)
-    }
-  }
   const handleDelete = async (activationId: string) => {
     if (!window.confirm('Are you sure you want to delete this activation request?')) return
     setDeletingActivationId(activationId)
@@ -120,8 +105,7 @@ export function PropertyActivationsTab({ propertyId, propertyName }: PropertyAct
                 <ActivationDetail label="Period" value={`${new Date(activation.startDate).toLocaleDateString('en-GB')} – ${new Date(activation.endDate).toLocaleDateString('en-GB')}`} />
                 <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                   <PermissionGuard permission={PermissionCode.EDIT_ACTIVATION_REQUEST}><Button size="sm" variant="outline" onClick={() => { setEditingActivation(activation); setShowActivationForm(true) }}><Pencil className="h-4 w-4" />Edit</Button></PermissionGuard>
-                  {activation.documentUrl && <Button size="sm" variant="outline" onClick={() => handleView(activation.id)}><Eye className="h-4 w-4" />View</Button>}
-                  <Button size="sm" variant="outline" loading={downloadingActivationId === activation.id} disabled={downloadingActivationId !== null} onClick={() => handleDownload(activation.id, activation.requestNumber)}>{downloadingActivationId !== activation.id && <Download className="h-4 w-4" />}Download</Button>
+                  <PropertyDocumentActions recordId={activation.id} title={`Activation request · ${activation.requestNumber}`} loadDocument={loadActivationDocument} />
                   <PermissionGuard permission={PermissionCode.DELETE_ACTIVATION_REQUEST}><Button size="sm" variant="outline" className="text-destructive" loading={deletingActivationId === activation.id} onClick={() => handleDelete(activation.id)}><Trash2 className="h-4 w-4" />Delete</Button></PermissionGuard>
                 </div>
               </CardContent>

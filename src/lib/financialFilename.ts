@@ -45,6 +45,10 @@ export function dailyReportFilename(report: DailyReport) {
   return nonTenantFinancialFilename({ property: report.property?.name, documentType: 'DailyOperationsReport', period: datePart(report.reportDate) })
 }
 
+export function activationRequestFilename(requestNumber: string) {
+  return `activation-request-${requestNumber}.pdf`
+}
+
 export function commissionInvoiceFilename(commission: ManagerCommission) {
   return nonTenantFinancialFilename({ property: commission.property?.name, documentType: 'CommissionInvoice', subject: commission.manager?.name || 'PropertyManager', period: commission.periodStart })
 }
