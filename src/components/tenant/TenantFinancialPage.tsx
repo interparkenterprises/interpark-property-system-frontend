@@ -23,8 +23,9 @@ import { FormDatePicker } from '@/components/ui/form-date-picker'
 import { billInvoicesAPI, demandLettersAPI, invoicesAPI, paymentsAPI, tenantsAPI } from '@/lib/api'
 import { createInvoicePdf } from '@/lib/invoicePdf'
 import { downloadBlob as saveBlob } from '@/lib/documentDownload'
-import { createPaymentReceiptPdf, createTenantPaymentReportPdf, createUtilityBillInvoicePdf, paymentReceiptData, tenantPaymentReportData } from '@/lib/financialPdf'
-import { billInvoiceFilename, invoiceFilename, receiptFilename, tenantReportFilename } from '@/lib/financialFilename'
+import { createPaymentReceiptPdf, createTenantPaymentReportPdf, paymentReceiptData, tenantPaymentReportData } from '@/lib/financialPdf'
+import { invoiceFilename, receiptFilename, tenantReportFilename } from '@/lib/financialFilename'
+import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload'
 import { formatExactKes } from '@/lib/numberFormat'
 import { BillInvoice, DemandLetter, Invoice, PaymentReport, PermissionCode, Tenant } from '@/types'
 
@@ -172,9 +173,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
         const report = row as PaymentReport
         saveBlob(await createPaymentReceiptPdf(paymentReceiptData(report, tenant)), receiptFilename(report, tenant))
       } else if (kind === 'bill-invoices') {
-        const invoice = row as BillInvoice
-        const fullInvoice = await billInvoicesAPI.getById(invoice.id)
-        saveBlob(await createUtilityBillInvoicePdf(fullInvoice), billInvoiceFilename(fullInvoice))
+        await downloadUtilityBillInvoice(row.id)
       } else {
         const letter = row as DemandLetter
         saveBlob(await demandLettersAPI.downloadPDF(letter.id), `${letter.letterNumber}.pdf`)

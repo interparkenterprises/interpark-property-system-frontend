@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
 import { Bill, BillType, BillStatus, Tenant, BillInvoice, InvoiceStatus, PaymentPolicy } from '@/types';
 import { billsAPI, tenantsAPI, billInvoicesAPI, invoicesAPI } from '@/lib/api';
+import { Download } from 'lucide-react';
+import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload';
 import { Button } from '@/components/ui/button';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
 import {
@@ -120,6 +122,7 @@ export default function TenantBillsPage() {
   const [loading, setLoading] = useState(true);
   const [billsLoading, setBillsLoading] = useState(false);
   const [billInvoicesLoading, setBillInvoicesLoading] = useState(false);
+  const [downloadingBillInvoiceId, setDownloadingBillInvoiceId] = useState<string | null>(null);
   const tenantWorkspaceHref = tenant?.unit?.propertyId ? `/properties/${tenant.unit.propertyId}?tab=tenants` : '/properties';
   useBreadcrumbOverride(`/properties/${tenantId}`, loading ? 'Loading…' : tenant?.unit?.property?.name ?? 'Property details', tenant?.unit?.propertyId ? `/properties/${tenant.unit.propertyId}` : '/properties');
   useBreadcrumbRouteTrail([
@@ -659,26 +662,21 @@ export default function TenantBillsPage() {
     }
   };
 
-  const handleDownloadBillInvoice = async (invoiceId: string, invoiceNumber: string) => {
-    if (!canDownloadBillInvoice) {
+  const handleDownloadBillInvoice = async (invoiceId: string) => {
+    if (!canViewBillInvoices || !canDownloadBillInvoice) {
       toast.error('You do not have permission to download bill invoices');
       return;
     }
     
     try {
-      const blob = await billInvoicesAPI.download(invoiceId);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${invoiceNumber}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      setDownloadingBillInvoiceId(invoiceId);
+      await downloadUtilityBillInvoice(invoiceId);
       toast.success('Bill invoice downloaded successfully');
     } catch (error) {
       console.error('Error downloading bill invoice:', error);
-      toast.error('Failed to download bill invoice');
+      toast.error(error instanceof Error ? error.message : 'Failed to download bill invoice');
+    } finally {
+      setDownloadingBillInvoiceId(null);
     }
   };
 
@@ -1054,6 +1052,22 @@ export default function TenantBillsPage() {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
                           <div className="flex items-center justify-end gap-2">
+                            {canViewBillInvoices && canDownloadBillInvoice && billInvoices
+                              .filter((invoice) => invoice.billId === bill.id)
+                              .map((invoice) => (
+                                <Button
+                                  key={invoice.id}
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Download ${invoice.invoiceNumber}`}
+                                  title={`Download ${invoice.invoiceNumber}`}
+                                  loading={downloadingBillInvoiceId === invoice.id}
+                                  disabled={downloadingBillInvoiceId !== null}
+                                  onClick={() => void handleDownloadBillInvoice(invoice.id)}
+                                >
+                                  <Download className="size-4" />
+                                </Button>
+                              ))}
                             {showGenerateInvoiceButton && (
                               <Button
                                 onClick={() => openGenerateInvoiceDialog(bill)}
