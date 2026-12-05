@@ -7,6 +7,7 @@ import type { ActivationRequest } from '@/types'
 import { PermissionCode } from '@/types'
 import { activationsAPI } from '@/lib/api'
 import { createActivationRequestPdf } from '@/lib/activationPdf'
+import { downloadBlob } from '@/lib/documentDownload'
 import ActivationForm from '@/components/forms/ActivationForm'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { Badge } from '@/components/ui/badge'
@@ -142,15 +143,4 @@ function activationVariant(status: ActivationRequest['status']): 'neutral' | 'in
 
 function ActivationDetail({ label, value }: { label: string; value: string }) {
   return <div><p className="text-xs font-medium text-muted-foreground">{label}</p><p className="mt-1 text-sm text-foreground">{value}</p></div>
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }

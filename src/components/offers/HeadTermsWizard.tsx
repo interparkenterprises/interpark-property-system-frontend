@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Eye, FileText, Loader2 } from 'lucide-react'
 import type { OfferLetter } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createHeadTermsSnapshot, type DocumentSnapshot, type HeadTermsDocumentData } from '@/lib/headTermsPdf'
+import { downloadBlob } from '@/lib/documentDownload'
+import { headTermsFilename } from '@/lib/financialFilename'
 
 type FormData = HeadTermsDocumentData & {
   rentCalculationType: 'PER_SQFT' | 'PER_SQM' | 'FIXED'
@@ -78,7 +80,12 @@ export function HeadTermsWizard({ offer, open, onOpenChange }: { offer: OfferLet
   const [snapshot, setSnapshot] = useState<DocumentSnapshot | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => () => { if (snapshot) URL.revokeObjectURL(snapshot.url) }, [snapshot])
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => snapshot?.dispose, [snapshot])
   const missing = useMemo(() => required.filter((key) => !data[key].trim()), [data])
   const update = (name: keyof FormData, value: string) => { setData((current) => ({ ...current, [name]: value })); setError('') }
   const createPreview = async () => {
@@ -86,16 +93,20 @@ export function HeadTermsWizard({ offer, open, onOpenChange }: { offer: OfferLet
     if (data.rentCalculationType === 'FIXED' && !data.fixedRent) { setError('Enter the fixed rent amount.'); return }
     if (data.rentCalculationType === 'PER_SQM' && !data.rentAmount) { setError('Per SQM requires a manually confirmed amount; automatic conversion is intentionally unavailable.'); return }
     setBusy(true)
-    try { const next = await createHeadTermsSnapshot(data); if (snapshot) URL.revokeObjectURL(snapshot.url); setSnapshot(next); setStep(3) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to create the approved document preview.') } finally { setBusy(false) }
+    try {
+      const next = await createHeadTermsSnapshot(data)
+      if (!mounted.current) { next.dispose(); return }
+      setSnapshot(next)
+      setStep(3)
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Unable to create the approved document preview.')
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
   }
   const download = () => {
     if (!snapshot) return
-    const link = document.createElement('a')
-    link.href = snapshot.url
-    // A timestamp makes each browser download auditable and prevents Chrome from
-    // presenting an earlier PDF with the same offer-number filename.
-    link.download = `Commercial-Head-Terms-${offer.offerNumber}-${new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-')}.pdf`
-    link.click()
+    downloadBlob(snapshot.blob, headTermsFilename(offer.offerNumber))
     onOpenChange(false)
   }
   const select = (label: string, name: keyof FormData, values: readonly { value: string; label: string }[]) => <div className="space-y-1.5"><Label>{label}</Label><Select value={data[name]} onValueChange={(value) => update(name, value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{values.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></div>

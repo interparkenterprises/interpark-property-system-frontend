@@ -1,5 +1,5 @@
-import { Document, Text } from '@react-pdf/renderer'
-import { PdfInformationBlock, PdfPageLayout, PdfSection, PdfSummary, PdfTable, PdfTitleBlock, PdfTwoColumn, money, type PdfStatus } from '@/documents/design-system'
+import { Document } from '@react-pdf/renderer'
+import { PdfInformationBlock, PdfNotes, PdfPageLayout, PdfSection, PdfSummary, PdfTable, PdfTitleBlock, PdfTwoColumn, money, type PdfStatus } from '@/documents/design-system'
 import type { FinancialDocumentData } from './FinancialDocument'
 
 const details = (data: FinancialDocumentData): Array<[string, string]> => [
@@ -25,6 +25,6 @@ export function PaymentReceiptDocument({ data }: { data: FinancialDocumentData }
     </PdfTwoColumn>
     <PdfSection heading="Payment details"><PdfTable columns={[{ label: 'Description', width: 2 }, { label: 'Details', width: 2 }, { label: 'Amount received', width: 1, align: 'right' }]} rows={lineItems.map((line) => [line.description, line.detail || '—', line.amount === undefined || line.amount === null ? '—' : money(line.amount)])} /></PdfSection>
     {summary.length > 0 && <PdfSection heading="Payment summary"><PdfSummary items={summary} /></PdfSection>}
-    {data.note && <PdfSection heading="Notes"><Text style={{ color: '#62676d', lineHeight: 1.45 }}>{data.note}</Text></PdfSection>}
+    {data.note && <PdfNotes>{data.note}</PdfNotes>}
   </PdfPageLayout></Document>
 }

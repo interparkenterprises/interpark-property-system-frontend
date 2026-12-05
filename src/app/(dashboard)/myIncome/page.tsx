@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { commissionsAPI } from '@/lib/api'
 import { createCommissionInvoicePdf } from '@/lib/financialPdf'
 import { commissionInvoiceFilename } from '@/lib/financialFilename'
+import { downloadBlob } from '@/lib/documentDownload'
 import type { CommissionStats, CommissionStatus, GenerateCommissionInvoiceRequest, ManagerCommission } from '@/types'
 
 type CommissionFilter = 'all' | 'pending' | 'paid' | 'processing'
@@ -121,8 +122,7 @@ export default function MyIncomePage() {
     try {
       const saved = await commissionsAPI.getCommissionInvoiceForDownload(commission.id)
       const blob = await createCommissionInvoicePdf(saved, saved.commission)
-      const url = URL.createObjectURL(blob); const link = document.createElement('a')
-      link.href = url; link.download = commissionInvoiceFilename(commission); document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url)
+      downloadBlob(blob, commissionInvoiceFilename(commission))
       toast.success('Commission invoice download initiated.')
     } catch (downloadError) { toast.error(downloadError instanceof Error ? downloadError.message : 'Unable to download the commission invoice. Please try again.') }
     finally { setDownloadingInvoice(null) }

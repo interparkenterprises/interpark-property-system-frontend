@@ -1,12 +1,17 @@
 import type { BillInvoice, DailyReport, Invoice, ManagerCommission, OtherIncome, PaymentReport, Property, Tenant } from '@/types'
 
+export const headTermsFilename = (offerNumber: string, now = new Date()) =>
+  `Commercial-Head-Terms-${offerNumber}-${now.toISOString().replace(/[:.]/g, '-')}.pdf`
+export const pdfCatalogueFilename = (component?: string) =>
+  `Interpark-PDF-${component?.replaceAll(' ', '-') ?? 'Component-Catalogue'}.pdf`
+
 const part = (value?: string | null, fallback = 'NotSpecified') => (value || fallback)
   .trim()
   .replace(/[^a-z0-9]+/gi, '-')
   .replace(/^-+|-+$/g, '') || fallback
 
 const datePart = (value?: string | null) => value ? value.slice(0, 10) : 'Undated'
-const tenantParts = (tenant?: Tenant | null) => [part(tenant?.unit?.property?.name, 'Interpark'), part(tenant?.fullName, 'AllTenants')]
+const tenantParts = (tenant?: Tenant | null) => [tenant?.unit?.property?.name, tenant?.fullName]
 
 export function financialFilename({ property, tenant, documentType, period, extension = 'pdf' }: { property?: string | null; tenant?: string | null; documentType: string; period?: string | null; extension?: 'pdf' | 'zip' }) {
   return [part(property, 'Interpark'), part(tenant, 'AllTenants'), part(documentType), part(period, 'Undated')].join('-') + `.${extension}`

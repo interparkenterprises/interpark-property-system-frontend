@@ -9,4 +9,4 @@ export type HeadTermsSelections = {
 /** Values in this object exist only while preparing one document snapshot. */
 export type HeadTermsDocumentData = HeadTermsSelections & Record<string, string>
 
-export type DocumentSnapshot = { bytes: Uint8Array; blob: Blob; url: string }
+export type DocumentSnapshot = Awaited<ReturnType<typeof import('@/lib/documentDownload').createDocumentSnapshot>>

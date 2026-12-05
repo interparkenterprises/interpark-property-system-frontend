@@ -1,8 +1,8 @@
-import { Document, Text } from '@react-pdf/renderer'
+import { Document } from '@react-pdf/renderer'
 import type { Invoice } from '@/types'
-import { PdfInformationBlock, PdfPageLayout, PdfPaymentInstructionsBlock, PdfSection, PdfTable, PdfTitleBlock, PdfTotals, PdfTwoColumn, money, type PdfStatus } from '@/documents/design-system'
+import { PdfInformationBlock, PdfNotes, PdfPageLayout, PdfPaymentInstructionsBlock, PdfSection, PdfTable, PdfTitleBlock, PdfTotals, PdfTwoColumn, money, type PdfStatus } from '@/documents/design-system'
 
-const date = (value?: string) => value ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)) : '—'
+import { financialDate as date } from '@/documents/format'
 const isBalance = (invoice: Invoice) => Boolean(invoice.paymentReportId && invoice.amountPaid > 0 && invoice.balance > 0)
 
 function invoiceAmounts(invoice: Invoice) {
@@ -38,6 +38,6 @@ export function InvoiceDocument({ invoice }: { invoice: Invoice }) {
     <PdfSection heading="Invoice items"><PdfTable columns={[{ label: 'Description', width: 2.1 }, { label: 'Billing period', width: 1.25 }, { label: 'Qty', width: 0.45, align: 'center' }, { label: 'Amount', width: 0.9, align: 'right' }]} rows={items.map(([description, detail, quantity, amount]) => [String(description), String(detail), String(quantity), money(Number(amount))])} /></PdfSection>
     <PdfSection><PdfTotals items={[["Subtotal", amounts.subtotal], ['VAT', amounts.vat], ['Grand total', Number(invoice.totalDue || 0)], ['Amount paid', Number(invoice.amountPaid || 0)], [balance ? 'Outstanding balance' : 'Balance due', Number(invoice.balance || 0)]]} /></PdfSection>
     <PdfSection><PdfPaymentInstructionsBlock details={[["Bank", property?.bank], ['Account name', property?.accountName], ['Account number', property?.accountNo], ['Branch', property?.branch]]} /></PdfSection>
-    {invoice.notes && <PdfSection heading="Notes"><Text style={{ color: '#62676d', lineHeight: 1.45 }}>{invoice.notes}</Text></PdfSection>}
+    {invoice.notes && <PdfNotes>{invoice.notes}</PdfNotes>}
   </PdfPageLayout></Document>
 }

@@ -30,17 +30,7 @@ import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildBillingPeriods, normalizePaymentPeriod } from '@/lib/paymentPeriods';
 import JSZip from 'jszip';
-
-function saveBlob(blob: Blob, filename: string) {
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
-}
+import { downloadBlob as saveBlob } from '@/lib/documentDownload';
 
 export default function TenantDetailPage() {
   const params = useParams();

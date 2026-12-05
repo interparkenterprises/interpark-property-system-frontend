@@ -7,6 +7,7 @@ import type { DailyReport } from '@/types'
 import { dailyReportsAPI } from '@/lib/api'
 import { createDailyOperationsReportPdf } from '@/lib/financialPdf'
 import { dailyReportFilename } from '@/lib/financialFilename'
+import { downloadBlob } from '@/lib/documentDownload'
 import DailyReportForm from '@/components/forms/DailyReportForm'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { Badge } from '@/components/ui/badge'
@@ -124,15 +125,4 @@ export function PropertyManagersDorTab({ propertyId, propertyName }: PropertyMan
       )}
     </div>
   )
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }

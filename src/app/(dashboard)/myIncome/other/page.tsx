@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { otherIncomeAPI } from '@/lib/api'
 import { createOtherIncomeInvoicePdf } from '@/lib/financialPdf'
 import { otherIncomeInvoiceFilename } from '@/lib/financialFilename'
+import { downloadBlob } from '@/lib/documentDownload'
 import type { InvoiceStatus, OtherIncome, OtherIncomeCategory, OtherIncomeListResponse } from '@/types'
 
 function statusAppearance(status: InvoiceStatus) {
@@ -84,7 +85,10 @@ export default function OtherIncomePage() {
   }
   const downloadPdf = async (income: OtherIncome) => {
     setDownloading(income.id)
-    try { const blob = await createOtherIncomeInvoicePdf(income); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = otherIncomeInvoiceFilename(income); document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); toast.success('Invoice download initiated.') }
+    try {
+      downloadBlob(await createOtherIncomeInvoicePdf(income), otherIncomeInvoiceFilename(income))
+      toast.success('Invoice download initiated.')
+    }
     catch (downloadError) { toast.error(downloadError instanceof Error ? downloadError.message : 'Unable to download the invoice PDF. Please try again.') }
     finally { setDownloading(null) }
   }

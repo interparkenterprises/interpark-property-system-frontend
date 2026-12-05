@@ -1,10 +1,9 @@
-import { Document, Font, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { InterparkDocumentHeader } from '../components/InterparkDocumentHeader'
 import type { HeadTermsDocumentData } from './types'
 
-const serif = 'STIX Two Text'
-Font.register({ family: serif, src: '/head-terms/STIXTwoText.ttf', fontWeight: 400 })
-Font.register({ family: serif, src: '/head-terms/STIXTwoText.ttf', fontWeight: 700 })
+import { stixFamily as serif } from '@/documents/fonts'
+import { pdfDecimal, pdfLongDate } from '@/documents/format'
 
 const s = StyleSheet.create({
   page: { paddingTop: 55, paddingBottom: 45, paddingHorizontal: 48, fontFamily: serif, fontSize: 8.5, lineHeight: 1.34, color: '#101010' },
@@ -16,10 +15,8 @@ const s = StyleSheet.create({
   signature: { marginTop: 18, minHeight: 60 }, line: { borderBottomWidth: 0.6, borderColor: '#111', width: 180, marginTop: 22, marginBottom: 4 }, acceptanceTitle: { fontSize: 11, fontWeight: 700, textAlign: 'center', marginBottom: 14 },
 })
 
-const amountFormat = new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-const money = (value: string) => amountFormat.format(Number(value.replaceAll(',', '')))
-const date = (value: string) => dateFormat.format(new Date(`${value}T00:00:00`))
+const money = (value: string) => pdfDecimal(Number(value.replaceAll(',', '')))
+const date = (value: string) => pdfLongDate(new Date(`${value}T00:00:00`))
 const currency = (d: HeadTermsDocumentData) => d.currency === 'KES' ? 'Kenya Shillings (Ksh)' : 'US Dollars (USD)'
 const shortCurrency = (d: HeadTermsDocumentData) => d.currency === 'KES' ? 'Ksh' : 'USD'
 const frequency = (d: HeadTermsDocumentData) => d.paymentFrequency === 'ANNUAL' ? 'annually' : d.paymentFrequency.toLowerCase()
@@ -34,7 +31,7 @@ function P({ children }: { children: React.ReactNode }) { return <Text style={s.
 function Clause({ number, heading, children }: { number: string; heading: string; children: React.ReactNode }) { return <View style={s.clause}><Text style={s.clauseNo}>{number}</Text><Text style={s.clauseLabel}>{heading}</Text><View style={s.clauseBody}>{children}</View></View> }
 
 function Summary({ data }: { data: HeadTermsDocumentData }) {
-  const rows: [string, string][] = [['Security Deposit', money(data.securityDepositAmount)], ['Advance Rent', money(data.advanceRentAmount)], ['Service Charge', money(data.serviceChargeAmount)], ['VAT on advance rent', money(data.vatOnAdvanceRent)], ['Total', amountFormat.format(total(data))]]
+  const rows: [string, string][] = [['Security Deposit', money(data.securityDepositAmount)], ['Advance Rent', money(data.advanceRentAmount)], ['Service Charge', money(data.serviceChargeAmount)], ['VAT on advance rent', money(data.vatOnAdvanceRent)], ['Total', pdfDecimal(total(data))]]
   return <View style={s.table}>{rows.map(([label, amount], index) => <View style={index === rows.length - 1 ? s.lastRow : s.row} key={label}><Text style={s.cell}>{label}</Text><Text style={s.lastCell}>{shortCurrency(data)} {amount}</Text></View>)}</View>
 }
 

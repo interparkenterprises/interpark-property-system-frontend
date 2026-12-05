@@ -1,4 +1,5 @@
 import { pdf } from '@react-pdf/renderer'
+import { createDocumentSnapshot } from '@/lib/documentDownload'
 import { CommercialHeadTermsDocument } from '@/documents/head-terms/CommercialHeadTermsDocument'
 import type { DocumentSnapshot, HeadTermsDocumentData, HeadTermsSelections } from '@/documents/head-terms/types'
 
@@ -20,7 +21,5 @@ function validate(data: HeadTermsDocumentData) {
 /** Generates one immutable browser-side snapshot used by both preview and download. */
 export async function createHeadTermsSnapshot(data: HeadTermsDocumentData): Promise<DocumentSnapshot> {
   validate(data)
-  const blob = await pdf(<CommercialHeadTermsDocument data={data} />).toBlob()
-  const bytes = new Uint8Array(await blob.arrayBuffer())
-  return { bytes, blob, url: URL.createObjectURL(blob) }
+  return createDocumentSnapshot(await pdf(<CommercialHeadTermsDocument data={data} />).toBlob())
 }

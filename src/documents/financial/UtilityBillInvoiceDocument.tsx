@@ -1,10 +1,10 @@
-import { Document, Text } from '@react-pdf/renderer'
+import { Document } from '@react-pdf/renderer'
 import type { BillInvoice } from '@/types'
-import { PdfInformationBlock, PdfPageLayout, PdfPaymentInstructionsBlock, PdfSection, PdfTable, PdfTitleBlock, PdfTotals, PdfTwoColumn, money, type PdfStatus } from '@/documents/design-system'
+import { PdfInformationBlock, PdfNotes, PdfPageLayout, PdfPaymentInstructionsBlock, PdfSection, PdfTable, PdfTitleBlock, PdfTotals, PdfTwoColumn, money, type PdfStatus } from '@/documents/design-system'
 import { financialDate } from './FinancialDocument'
 
 const titleCase = (value: string) => value.toLowerCase().replace(/(^|_)([a-z])/g, (_, separator: string, character: string) => `${separator === '_' ? ' ' : ''}${character.toUpperCase()}`)
-const quantity = (value?: number | null) => new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))
+import { financialNumber as quantity, pdfMonth } from '@/documents/format'
 
 /** Renders an existing utility invoice without recalculating its bill, VAT, or balance data. */
 export function UtilityBillInvoiceDocument({ invoice }: { invoice: BillInvoice }) {
@@ -12,7 +12,7 @@ export function UtilityBillInvoiceDocument({ invoice }: { invoice: BillInvoice }
   const property = tenant?.unit?.property
   const billType = titleCase(invoice.billType)
   const utilityUnit = invoice.billType === 'WATER' ? 'm³' : 'kWh'
-  const period = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(invoice.billReferenceDate || invoice.issueDate))
+  const period = pdfMonth(invoice.billReferenceDate || invoice.issueDate)
 
   return <Document title="Utility bill invoice" author="Interpark Enterprises Limited"><PdfPageLayout reference={invoice.invoiceNumber}>
     <PdfTitleBlock classification="UTILITY INVOICE" title="Utility bill invoice" subtitle={`${billType} · ${period}`} status={invoice.status as PdfStatus} />
@@ -50,6 +50,6 @@ export function UtilityBillInvoiceDocument({ invoice }: { invoice: BillInvoice }
       ['Account number', property?.accountNo],
       ['Branch', property?.branch],
     ]} /></PdfSection>
-    {invoice.notes && <PdfSection heading="Notes"><Text style={{ color: '#62676d', lineHeight: 1.45 }}>{invoice.notes}</Text></PdfSection>}
+    {invoice.notes && <PdfNotes>{invoice.notes}</PdfNotes>}
   </PdfPageLayout></Document>
 }

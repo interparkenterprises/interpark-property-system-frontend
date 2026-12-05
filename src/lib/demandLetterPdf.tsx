@@ -1,4 +1,5 @@
 import { pdf } from '@react-pdf/renderer'
+import { createDocumentSnapshot } from '@/lib/documentDownload'
 import { DemandLetterDocument } from '@/documents/letters/DemandLetterDocument'
 import type { DemandLetterDocumentData, DemandLetterSnapshot } from '@/documents/letters/types'
 
@@ -14,6 +15,5 @@ function validate(data: DemandLetterDocumentData) {
 /** Generates one immutable browser-side snapshot used by the letter preview and download. */
 export async function createDemandLetterSnapshot(data: DemandLetterDocumentData): Promise<DemandLetterSnapshot> {
   validate(data)
-  const blob = await pdf(<DemandLetterDocument data={data} />).toBlob()
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), blob, url: URL.createObjectURL(blob) }
+  return createDocumentSnapshot(await pdf(<DemandLetterDocument data={data} />).toBlob())
 }

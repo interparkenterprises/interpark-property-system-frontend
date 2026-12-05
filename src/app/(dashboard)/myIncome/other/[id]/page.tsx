@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { otherIncomeAPI } from '@/lib/api';
 import { createOtherIncomeInvoicePdf } from '@/lib/financialPdf';
 import { otherIncomeInvoiceFilename } from '@/lib/financialFilename';
+import { downloadBlob } from '@/lib/documentDownload';
 import {
   InvoiceStatus,
   OtherIncome,
@@ -190,15 +191,7 @@ export default function OtherIncomeDetailsPage() {
 
     try {
       setDownloadingInvoice(true);
-      const blob = await createOtherIncomeInvoicePdf(income);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = otherIncomeInvoiceFilename(income);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      downloadBlob(await createOtherIncomeInvoicePdf(income), otherIncomeInvoiceFilename(income));
     } catch (err) {
       console.error('Failed to download invoice:', err);
       alert(err instanceof Error ? err.message : 'Failed to download invoice');

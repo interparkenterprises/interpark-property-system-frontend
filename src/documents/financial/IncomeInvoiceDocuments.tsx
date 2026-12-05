@@ -1,7 +1,8 @@
-import { Document, Text } from '@react-pdf/renderer'
+import { Document } from '@react-pdf/renderer'
 import {
   money,
   PdfInformationBlock,
+  PdfNotes,
   PdfPageLayout,
   PdfPaymentInstructionsBlock,
   PdfSection,
@@ -10,7 +11,6 @@ import {
   PdfTotals,
   PdfTwoColumn,
   pdfDocumentDefinitions,
-  pdfTokens,
 } from '@/documents/design-system'
 import type { CommissionInvoiceResponse, ManagerCommission, OtherIncome } from '@/types'
 import { financialDate } from './FinancialDocument'
@@ -142,9 +142,7 @@ export function OtherIncomeInvoiceDocument({ income }: { income: OtherIncome }) 
         ]} />
       </PdfSection>
       {hasBankDetails && <BankingInstructions record={income} />}
-      {income.description && <PdfSection heading="Notes">
-        <Text style={{ color: pdfTokens.color.muted, lineHeight: 1.45 }}>{income.description}</Text>
-      </PdfSection>}
+      {income.description && <PdfNotes>{income.description}</PdfNotes>}
     </PdfPageLayout>
   </Document>
 }

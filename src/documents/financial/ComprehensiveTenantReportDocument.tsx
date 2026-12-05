@@ -3,9 +3,7 @@ import type { BillInvoice, Invoice, PaymentReport, Tenant } from '@/types'
 import { PdfInformationBlock, PdfPageLayout, PdfSection, PdfTable, PdfTitleBlock, PdfTwoColumn } from '@/documents/design-system'
 import { financialDate, financialMoney } from './FinancialDocument'
 
-const period = (value?: string | null) => value ? new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(value)) : '—'
-const number = (value?: number | null) => new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))
-const chunks = <T,>(items: T[], size: number) => Array.from({ length: Math.max(1, Math.ceil(items.length / size)) }, (_, index) => items.slice(index * size, (index + 1) * size))
+import { pdfMonth as period, financialNumber as number } from '@/documents/format'
 const settled = (status: PaymentReport['status']) => status === 'PAID' || status === 'PREPAID' || status === 'CREDIT'
 
 function latestReports(reports: PaymentReport[]) {
@@ -33,24 +31,20 @@ export function ComprehensiveTenantReportDocument({ tenant, invoices, reports, b
     return summary
   }, { due: 0, paid: 0, balance: 0 })
   const billTotals = bills.reduce((summary, bill) => ({ due: summary.due + Number(bill.grandTotal || 0), paid: summary.paid + Number(bill.amountPaid || 0), balance: summary.balance + Number(bill.balance || 0) }), { due: 0, paid: 0, balance: 0 })
-  // The tenant-information block leaves room for four rows on page one. Later
-  // pages can carry ten rows with their own masthead and table heading.
-  const rentPages = [rentRows.slice(0, 4), ...chunks(rentRows.slice(4), 10)]
-  const billPages = chunks(bills, 15)
   const ref = 'COMPREHENSIVE-TENANT-REPORT'
   return <Document title="Comprehensive payment report" author="Interpark Enterprises Limited">
-    {rentPages.map((rows, pageIndex) => <PdfPageLayout key={`rent-${pageIndex}`} reference={ref} landscape>
-      {pageIndex === 0 && <><PdfTitleBlock classification="TENANT FINANCIALS" title="Comprehensive payment report" subtitle={`Generated on: ${financialDate(new Date().toISOString())}`} /><PdfTwoColumn><PdfInformationBlock heading="Tenant information" primary={tenant.fullName} details={[["Contact", tenant.contact || '—'], ["Unit", tenant.unit?.unitNo || '—'], ["KRA PIN", tenant.KRAPin || '—'], ["Monthly rent", financialMoney(tenant.rent)]]} /><PdfInformationBlock heading="Report details" details={[["Rent records", String(rentRows.length)], ["Bill invoices", String(bills.length)]]} /></PdfTwoColumn></>}
-      <PdfSection heading={pageIndex === 0 ? 'Rent payment history' : 'Rent payment history · continued'}><PdfTable columns={[{ label: 'Period', width: 0.74 }, { label: 'Invoice #', width: 1.25 }, { label: 'Issue date', width: 0.78 }, { label: 'Date paid', width: 0.78 }, { label: 'Rent', width: 0.7, align: 'right' }, { label: 'Service charge', width: 0.82, align: 'right' }, { label: 'VAT', width: 0.52, align: 'right' }, { label: 'Total due', width: 0.78, align: 'right' }, { label: 'Amount paid', width: 0.82, align: 'right' }, { label: 'Arrears', width: 0.72, align: 'right' }, { label: 'Status', width: 0.65 }]} rows={rows.map(({ report, invoice }) => {
+    <PdfPageLayout landscape repeatHeader reference={ref}>
+      <PdfTitleBlock classification="TENANT FINANCIALS" title="Comprehensive payment report" subtitle={`Generated on: ${financialDate(new Date().toISOString())}`} /><PdfTwoColumn><PdfInformationBlock heading="Tenant information" primary={tenant.fullName} details={[["Contact", tenant.contact || '—'], ["Unit", tenant.unit?.unitNo || '—'], ["KRA PIN", tenant.KRAPin || '—'], ["Monthly rent", financialMoney(tenant.rent)]]} /><PdfInformationBlock heading="Report details" details={[["Rent records", String(rentRows.length)], ["Bill invoices", String(bills.length)]]} /></PdfTwoColumn>
+      <PdfSection heading="Rent payment history"><PdfTable columns={[{ label: 'Period', width: 0.74 }, { label: 'Invoice #', width: 1.25 }, { label: 'Issue date', width: 0.78 }, { label: 'Date paid', width: 0.78 }, { label: 'Rent', width: 0.7, align: 'right' }, { label: 'Service charge', width: 0.82, align: 'right' }, { label: 'VAT', width: 0.52, align: 'right' }, { label: 'Total due', width: 0.78, align: 'right' }, { label: 'Amount paid', width: 0.82, align: 'right' }, { label: 'Arrears', width: 0.72, align: 'right' }, { label: 'Status', width: 0.65 }]} repeatHeader rows={rentRows.map(({ report, invoice }) => {
         const arrears = report.status === 'PREPAID' || report.status === 'CREDIT' ? 0 : Number(report.arrears || 0)
         const paid = settled(report.status) ? Number(report.totalDue || 0) : Number(report.amountPaid || 0)
         return [period(report.paymentPeriod), invoice?.invoiceNumber || '—', financialDate(invoice?.issueDate), financialDate(report.datePaid), number(report.rent), report.serviceCharge ? number(report.serviceCharge) : '—', report.vat ? number(report.vat) : '—', number(report.totalDue), number(paid), number(arrears), report.status]
       })} /></PdfSection>
-    </PdfPageLayout>)}
-    {billPages.map((pageBills, pageIndex) => <PdfPageLayout key={`bills-${pageIndex}`} reference={ref} landscape>
-      <PdfTitleBlock classification="TENANT FINANCIALS" title="Bill payment history" subtitle={pageIndex ? 'Continuation' : `${bills.length} bill invoice${bills.length === 1 ? '' : 's'}`} />
-      <PdfSection heading="Bill payment history"><PdfTable columns={[{ label: 'Invoice #', width: 1.25 }, { label: 'Type', width: 0.72 }, { label: 'Issue date', width: 0.78 }, { label: 'Due date', width: 0.78 }, { label: 'Units', width: 0.52, align: 'right' }, { label: 'Total', width: 0.8, align: 'right' }, { label: 'Amount paid', width: 0.85, align: 'right' }, { label: 'Date paid', width: 0.8 }, { label: 'Balance', width: 0.8, align: 'right' }, { label: 'Status', width: 0.68 }]} rows={pageBills.map((bill) => [bill.invoiceNumber, bill.billType, financialDate(bill.issueDate), financialDate(bill.dueDate), String(bill.units), financialMoney(bill.grandTotal), financialMoney(bill.amountPaid), financialDate(bill.paymentReport?.datePaid), financialMoney(bill.balance), bill.status])} /></PdfSection>
-      {pageIndex === billPages.length - 1 && <PdfSection heading="Comprehensive summary"><SummaryTable rows={[["Rent", rentTotals.due, rentTotals.paid, rentTotals.balance], ["Bills", billTotals.due, billTotals.paid, billTotals.balance]]} /></PdfSection>}
-    </PdfPageLayout>)}
+    </PdfPageLayout>
+    <PdfPageLayout landscape repeatHeader reference={ref}>
+      <PdfTitleBlock classification="TENANT FINANCIALS" title="Bill payment history" subtitle={`${bills.length} bill invoice${bills.length === 1 ? '' : 's'}`} />
+      <PdfSection heading="Bill payment history"><PdfTable columns={[{ label: 'Invoice #', width: 1.25 }, { label: 'Type', width: 0.72 }, { label: 'Issue date', width: 0.78 }, { label: 'Due date', width: 0.78 }, { label: 'Units', width: 0.52, align: 'right' }, { label: 'Total', width: 0.8, align: 'right' }, { label: 'Amount paid', width: 0.85, align: 'right' }, { label: 'Date paid', width: 0.8 }, { label: 'Balance', width: 0.8, align: 'right' }, { label: 'Status', width: 0.68 }]} repeatHeader rows={bills.map((bill) => [bill.invoiceNumber, bill.billType, financialDate(bill.issueDate), financialDate(bill.dueDate), String(bill.units), financialMoney(bill.grandTotal), financialMoney(bill.amountPaid), financialDate(bill.paymentReport?.datePaid), financialMoney(bill.balance), bill.status])} /></PdfSection>
+      <PdfSection heading="Comprehensive summary" keepTogether><SummaryTable rows={[["Rent", rentTotals.due, rentTotals.paid, rentTotals.balance], ["Bills", billTotals.due, billTotals.paid, billTotals.balance]]} /></PdfSection>
+    </PdfPageLayout>
   </Document>
 }

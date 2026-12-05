@@ -1,5 +1,6 @@
 import { pdf } from '@react-pdf/renderer'
-import { financialDate, financialMoney, type FinancialDocumentData } from '@/documents/financial/FinancialDocument'
+import type { FinancialDocumentData } from '@/documents/financial/FinancialDocument'
+import { financialDate, financialMoney, financialNumber as paymentReportAmount, pdfMonth } from '@/documents/format'
 import { CommissionInvoiceDocument, OtherIncomeInvoiceDocument } from '@/documents/financial/IncomeInvoiceDocuments'
 import { PaymentReceiptDocument } from '@/documents/financial/PaymentReceiptDocument'
 import { TenantPaymentReportDocument } from '@/documents/financial/TenantPaymentReportDocument'
@@ -57,12 +58,9 @@ export function paymentReceiptData(report: PaymentReport, tenant?: Tenant | null
   }
 }
 
-const paymentPeriodLabel = (value?: string | null) => value
-  ? new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
-  : '—'
+const paymentPeriodLabel = (value?: string | null) => pdfMonth(value, 'short')
 
 const paymentPeriodKey = (value?: string | null) => value ? new Date(value).toISOString().slice(0, 7) : ''
-const paymentReportAmount = (value?: number | null) => new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))
 
 export function tenantPaymentReportData(tenant: Tenant, reports: PaymentReport[]): FinancialDocumentData {
   const sortedReports = [...reports].sort((left, right) => new Date(right.paymentPeriod).getTime() - new Date(left.paymentPeriod).getTime())

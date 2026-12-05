@@ -1,6 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { InterparkDocumentHeader } from '@/documents/components/InterparkDocumentHeader'
 import { PdfFooter, PdfLetterAddressBlock, PdfLetterAddressRow, PdfLetterLegalNotice, PdfLetterMetadata, PdfLetterParagraph, PdfLetterPaymentDetails, PdfLetterReference, PdfLetterRemedies, PdfLetterSignatureBlock, PdfLetterSubject, pdfLetterTypography } from '@/documents/design-system'
+import { pdfDecimal as money, pdfLongDate } from '@/documents/format'
 import type { DemandLetterDocumentData } from './types'
 
 const s = StyleSheet.create({
@@ -9,12 +10,9 @@ const s = StyleSheet.create({
   closing: { marginTop: 4, marginBottom: 12 },
 })
 
-const number = new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-const money = (value: number) => number.format(value)
 const date = (value: string) => {
   const parsed = new Date(`${value.slice(0, 10)}T00:00:00`)
-  return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
+  return Number.isNaN(parsed.getTime()) ? value : pdfLongDate(parsed)
 }
 const isPositiveAmount = (value?: number | null) => typeof value === 'number' && value > 0
 

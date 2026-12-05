@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { FormDatePicker } from '@/components/ui/form-date-picker'
 import { billInvoicesAPI, demandLettersAPI, invoicesAPI, paymentsAPI, tenantsAPI } from '@/lib/api'
 import { createInvoicePdf } from '@/lib/invoicePdf'
+import { downloadBlob as saveBlob } from '@/lib/documentDownload'
 import { createPaymentReceiptPdf, createTenantPaymentReportPdf, createUtilityBillInvoicePdf, paymentReceiptData, tenantPaymentReportData } from '@/lib/financialPdf'
 import { billInvoiceFilename, invoiceFilename, receiptFilename, tenantReportFilename } from '@/lib/financialFilename'
 import { formatExactKes } from '@/lib/numberFormat'
@@ -37,17 +38,6 @@ const pageMeta: Record<TenantFinancialPageKind, { title: string; description: st
   'bill-invoices': { title: 'Bill invoices', description: 'Utility and service bill invoices issued to this tenant.', empty: 'No bill invoices found' },
   'demand-letters': { title: 'Demand letters', description: 'Demand notices generated for outstanding tenant balances.', empty: 'No demand letters found' },
   'overdue-invoices': { title: 'Overdue invoices', description: 'Invoices with an outstanding balance beyond their due date.', empty: 'No overdue invoices found' },
-}
-
-function saveBlob(blob: Blob, filename: string) {
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.URL.revokeObjectURL(url)
 }
 
 function statusAppearance(status: string): 'neutral' | 'info' | 'success' | 'warning' | 'destructive' {

@@ -25,6 +25,7 @@ import { exportPropertyToExcel, ExportSection } from '@/lib/excelGenerator';
 import { usePermissions } from '@/hooks/usePermission';
 import { PermissionCode } from '@/types';
 import { createCombinedArrearsReportPdf } from '@/lib/financialPdf';
+import { downloadBlob } from '@/lib/documentDownload';
 import { arrearsReportFilename } from '@/lib/financialFilename';
 import { useBreadcrumbOverride } from '@/components/layout/BreadcrumbContext';
 import { TabsContent } from '@/components/ui/tabs';
@@ -685,14 +686,7 @@ export function PropertyFinancialWorkspace() {
         overdueData ? { ...overdueData, tenants: filteredOverdueTenants } : null,
         filterDays,
       )
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = arrearsReportFilename(property)
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.URL.revokeObjectURL(url)
+      downloadBlob(blob, arrearsReportFilename(property))
       
       toast.success('Combined arrears report export initiated.');
     } catch (error) {
