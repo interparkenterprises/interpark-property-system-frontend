@@ -24,5 +24,3 @@ export async function createHeadTermsSnapshot(data: HeadTermsDocumentData): Prom
   const bytes = new Uint8Array(await blob.arrayBuffer())
   return { bytes, blob, url: URL.createObjectURL(blob) }
 }
-
-export const headTermsFieldCoverage = { required: required.length, renderer: 'react-pdf', source: 'validated document data' }

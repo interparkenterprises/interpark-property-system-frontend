@@ -57,17 +57,6 @@ export function paymentReceiptData(report: PaymentReport, tenant?: Tenant | null
   }
 }
 
-export function billInvoiceData(invoice: BillInvoice): FinancialDocumentData {
-  const tenant = invoice.tenant
-  return {
-    title: 'Utility bill invoice', subtitle: invoice.billType,
-    recipient: [tenant?.fullName || '—', tenant?.unit?.property?.name || '—', `Unit ${tenant?.unit?.unitNo || '—'}`],
-    metadata: [['Invoice no.', invoice.invoiceNumber], ['Bill reference', invoice.billReferenceNumber], ['Issued', financialDate(invoice.issueDate)], ['Due', financialDate(invoice.dueDate)]],
-    lines: [{ description: invoice.billType, detail: invoice.notes || undefined, amount: invoice.totalAmount }, ...(invoice.vatAmount ? [{ description: 'VAT', amount: invoice.vatAmount }] : [])],
-    summary: [['Total due', invoice.grandTotal], ['Amount paid', invoice.amountPaid], ['Outstanding balance', invoice.balance]],
-  }
-}
-
 const paymentPeriodLabel = (value?: string | null) => value
   ? new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
   : '—'
@@ -134,38 +123,5 @@ export function tenantBillReportData(tenant: Tenant, invoices: BillInvoice[]): F
       rows: invoices.map(invoice => [invoice.invoiceNumber, invoice.billType, financialDate(invoice.issueDate), financialDate(invoice.dueDate), String(invoice.units), financialMoney(invoice.grandTotal), financialMoney(invoice.amountPaid), financialDate(invoice.paymentReport?.datePaid), financialMoney(invoice.balance), invoice.status]),
     },
     note: 'This report includes the bill invoices available to you for this tenant at the time it was generated.',
-  }
-}
-
-export function dailyOperationsReportData(report: DailyReport): FinancialDocumentData {
-  const financial = report.financial
-  return {
-    title: 'Daily operations report', subtitle: report.property?.name || undefined,
-    recipient: [report.property?.name || '—', report.property?.address || '—'],
-    metadata: [['Report date', financialDate(report.reportDate)], ['Prepared by', report.preparedBy], ['Submitted', report.timeSubmitted || '—'], ['Status', report.status]],
-    lines: [
-      ...(report.overview?.summary ? [{ description: 'Overview', detail: report.overview.summary }] : []),
-      ...(report.occupancy ? [{ description: 'Occupancy', detail: `${report.occupancy.occupiedUnits} occupied, ${report.occupancy.vacantUnits} vacant (${report.occupancy.occupancyRate}%)` }] : []),
-      ...(report.maintenance ? [{ description: 'Maintenance', detail: `Completed: ${report.maintenance.completedTasks ?? 0}; pending: ${report.maintenance.pendingTasks ?? 0}; urgent: ${report.maintenance.urgentIssues ?? 0}` }] : []),
-      ...(financial ? [{ description: 'Financial position', detail: `Rent collected ${financial.rentCollected}; pending rent ${financial.pendingRent}; arrears ${financial.arrears}` }] : []),
-      ...(report.security?.notes ? [{ description: 'Security', detail: report.security.notes }] : []),
-      ...(report.cleanliness?.notes ? [{ description: 'Cleanliness', detail: report.cleanliness.notes }] : []),
-      ...(report.tenantIssues?.notes ? [{ description: 'Tenant issues', detail: report.tenantIssues.notes }] : []),
-    ],
-    note: report.otherObservations || undefined,
-  }
-}
-
-export function comprehensiveArrearsReportData(property: Property, arrears: ArrearsResponse | null, overdue: OverdueTenantsResponse | null, filterDays?: number | null): FinancialDocumentData {
-  return {
-    title: 'Comprehensive arrears report', subtitle: property.name,
-    recipient: [property.name, property.address, property.lrNumber ? `LR No. ${property.lrNumber}` : '—'],
-    metadata: [['Generated', financialDate(new Date().toISOString())], ['Overdue filter', filterDays ? `${filterDays} days or more` : 'All accessible records']],
-    lines: [
-      ...(arrears?.arrears ?? []).map(item => ({ description: `${item.tenantName} · ${item.invoiceNumber}`, detail: `${item.unitNo} · due ${financialDate(String(item.dueDate))} · ${item.status}`, amount: item.balance })),
-      ...(overdue?.tenants ?? []).map(tenant => ({ description: `Overdue tenant · ${tenant.fullName}`, detail: `Unit ${tenant.unit?.unitNo || '—'}` })),
-    ],
-    summary: arrears ? [['Recorded arrears', arrears.summary.totalArrears], ['Recorded expected', arrears.summary.totalExpected], ['Recorded paid', arrears.summary.totalPaid]] : undefined,
-    note: 'The arrears and overdue sections are listed separately. A tenant or invoice may appear in both; this report does not combine them into a new calculated total.',
   }
 }
