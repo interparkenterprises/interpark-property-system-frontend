@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import type { ActivationRequest } from '@/types'
 import { PermissionCode } from '@/types'
 import { activationsAPI } from '@/lib/api'
+import { createActivationRequestPdf } from '@/lib/activationPdf'
 import ActivationForm from '@/components/forms/ActivationForm'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { Badge } from '@/components/ui/badge'
@@ -64,7 +65,8 @@ export function PropertyActivationsTab({ propertyId, propertyName }: PropertyAct
     if (downloadingActivationId) return
     setDownloadingActivationId(activationId)
     try {
-      const pdfBlob = await activationsAPI.downloadPDF(activationId)
+      const activation = await activationsAPI.getById(activationId)
+      const pdfBlob = await createActivationRequestPdf(activation)
       downloadBlob(pdfBlob, `activation-request-${requestNumber}.pdf`)
       toast.success('Activation request download initiated.')
     } catch (error) {

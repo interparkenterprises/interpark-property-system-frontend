@@ -19,6 +19,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { otherIncomeAPI } from '@/lib/api'
+import { createOtherIncomeInvoicePdf } from '@/lib/financialPdf'
+import { otherIncomeInvoiceFilename } from '@/lib/financialFilename'
 import type { InvoiceStatus, OtherIncome, OtherIncomeCategory, OtherIncomeListResponse } from '@/types'
 
 function statusAppearance(status: InvoiceStatus) {
@@ -80,9 +82,9 @@ export default function OtherIncomePage() {
     catch (deleteError) { alert(deleteError instanceof Error ? deleteError.message : 'Failed to delete income') }
     finally { setDeletingId(null) }
   }
-  const downloadPdf = async (id: string) => {
-    setDownloading(id)
-    try { const blob = await otherIncomeAPI.downloadInvoice(id); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `other-income-invoice-${id}.pdf`; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); toast.success('Invoice download initiated.') }
+  const downloadPdf = async (income: OtherIncome) => {
+    setDownloading(income.id)
+    try { const blob = await createOtherIncomeInvoicePdf(income); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = otherIncomeInvoiceFilename(income); document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); toast.success('Invoice download initiated.') }
     catch (downloadError) { toast.error(downloadError instanceof Error ? downloadError.message : 'Unable to download the invoice PDF. Please try again.') }
     finally { setDownloading(null) }
   }
@@ -157,7 +159,7 @@ export default function OtherIncomePage() {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-primary hover:bg-primary/10 hover:text-primary"
-                      onClick={() => void downloadPdf(income.id)}
+                      onClick={() => void downloadPdf(income)}
                       loading={downloading === income.id}
                       aria-label="Download income PDF"
                       title="Download income PDF"

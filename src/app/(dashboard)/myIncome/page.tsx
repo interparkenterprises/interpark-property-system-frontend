@@ -16,6 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { commissionsAPI } from '@/lib/api'
+import { createCommissionInvoicePdf } from '@/lib/financialPdf'
+import { commissionInvoiceFilename } from '@/lib/financialFilename'
 import type { CommissionStats, CommissionStatus, GenerateCommissionInvoiceRequest, ManagerCommission } from '@/types'
 
 type CommissionFilter = 'all' | 'pending' | 'paid' | 'processing'
@@ -114,12 +116,13 @@ export default function MyIncomePage() {
     finally { setUpdatingCommission(null) }
   }
 
-  const downloadInvoice = async (id: string) => {
-    setDownloadingInvoice(id)
+  const downloadInvoice = async (commission: ManagerCommission) => {
+    setDownloadingInvoice(commission.id)
     try {
-      const blob = await commissionsAPI.downloadCommissionInvoice(id)
+      const saved = await commissionsAPI.getCommissionInvoiceForDownload(commission.id)
+      const blob = await createCommissionInvoicePdf(saved, saved.commission)
       const url = URL.createObjectURL(blob); const link = document.createElement('a')
-      link.href = url; link.download = `commission-invoice-${id}.pdf`; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url)
+      link.href = url; link.download = commissionInvoiceFilename(commission); document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url)
       toast.success('Commission invoice download initiated.')
     } catch (downloadError) { toast.error(downloadError instanceof Error ? downloadError.message : 'Unable to download the commission invoice. Please try again.') }
     finally { setDownloadingInvoice(null) }
@@ -145,7 +148,7 @@ export default function MyIncomePage() {
                 <TableCell>{formatDate(commission.periodStart)} – {formatDate(commission.periodEnd)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCurrency(commission.incomeAmount)}</TableCell><TableCell className="text-right tabular-nums">{commission.commissionFee}%</TableCell><TableCell className="text-right font-semibold tabular-nums">{formatCurrency(commission.commissionAmount)}</TableCell>
                 <TableCell><StatusBadge status={commission.status} appearance={statusAppearance(commission.status)} /></TableCell><TableCell>{commission.paidDate ? formatDate(commission.paidDate) : '—'}</TableCell>
-                <TableCell><div className="flex flex-wrap gap-1">{commission.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => openInvoiceModal(commission)}><FileText className="size-4" />Generate invoice</Button>}{commission.status === 'PROCESSING' && <><Button size="sm" variant="outline" onClick={() => void markAsPaid(commission.id)} loading={updatingCommission === commission.id}>Mark as paid</Button><Button size="sm" variant="outline" onClick={() => void downloadInvoice(commission.id)} loading={downloadingInvoice === commission.id}><Download className="size-4" />Download</Button></>}{commission.status === 'PAID' && <span className="text-xs text-muted-foreground">Completed</span>}</div></TableCell>
+                <TableCell><div className="flex flex-wrap gap-1">{commission.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => openInvoiceModal(commission)}><FileText className="size-4" />Generate invoice</Button>}{commission.status === 'PROCESSING' && <><Button size="sm" variant="outline" onClick={() => void markAsPaid(commission.id)} loading={updatingCommission === commission.id}>Mark as paid</Button><Button size="sm" variant="outline" onClick={() => void downloadInvoice(commission)} loading={downloadingInvoice === commission.id}><Download className="size-4" />Download</Button></>}{commission.status === 'PAID' && <span className="text-xs text-muted-foreground">Completed</span>}</div></TableCell>
               </TableRow>)}</TableBody>
             </Table>
           )}

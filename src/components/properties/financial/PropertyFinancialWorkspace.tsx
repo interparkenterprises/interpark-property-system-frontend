@@ -24,7 +24,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { exportPropertyToExcel, ExportSection } from '@/lib/excelGenerator';
 import { usePermissions } from '@/hooks/usePermission';
 import { PermissionCode } from '@/types';
-import { exportCombinedArrearsToPDF } from '@/lib/arrearsPdfGenerator';
+import { createCombinedArrearsReportPdf } from '@/lib/financialPdf';
+import { arrearsReportFilename } from '@/lib/financialFilename';
 import { useBreadcrumbOverride } from '@/components/layout/BreadcrumbContext';
 import { TabsContent } from '@/components/ui/tabs';
 import { PropertyWorkspaceTabs, type PropertyWorkspaceTab } from '@/components/properties/workspace/PropertyWorkspaceTabs';
@@ -678,13 +679,20 @@ export function PropertyFinancialWorkspace() {
         ? (overdueFilter === 'custom' ? overdueCustomDays : parseInt(overdueFilter))
         : null;
       
-      await exportCombinedArrearsToPDF(
+      const blob = await createCombinedArrearsReportPdf(
         property,
         arrearsData,
-        overdueData,
+        overdueData ? { ...overdueData, tenants: filteredOverdueTenants } : null,
         filterDays,
-        filteredOverdueTenants
-      );
+      )
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = arrearsReportFilename(property)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
       
       toast.success('Combined arrears report export initiated.');
     } catch (error) {

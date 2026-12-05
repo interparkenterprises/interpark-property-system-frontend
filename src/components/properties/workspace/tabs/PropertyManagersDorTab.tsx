@@ -5,6 +5,8 @@ import { Download, Eye, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DailyReport } from '@/types'
 import { dailyReportsAPI } from '@/lib/api'
+import { createDailyOperationsReportPdf } from '@/lib/financialPdf'
+import { dailyReportFilename } from '@/lib/financialFilename'
 import DailyReportForm from '@/components/forms/DailyReportForm'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { Badge } from '@/components/ui/badge'
@@ -55,12 +57,13 @@ export function PropertyManagersDorTab({ propertyId, propertyName }: PropertyMan
       console.error('Error viewing report:', error)
     }
   }
-  const handleDownload = async (reportId: string, reportDate: string) => {
+  const handleDownload = async (report: DailyReport) => {
     if (downloadingReportId) return
-    setDownloadingReportId(reportId)
+    setDownloadingReportId(report.id)
     try {
-      const pdfBlob = await dailyReportsAPI.downloadPDF(reportId)
-      downloadBlob(pdfBlob, `daily-report-${reportDate}.pdf`)
+      const fullReport = await dailyReportsAPI.getById(report.id)
+      const pdfBlob = await createDailyOperationsReportPdf(fullReport)
+      downloadBlob(pdfBlob, dailyReportFilename(fullReport))
       toast.success('Daily operations report download initiated.')
     } catch (error) {
       console.error('Error downloading report:', error)
@@ -111,7 +114,7 @@ export function PropertyManagersDorTab({ propertyId, propertyName }: PropertyMan
                 <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                   {report.status === 'DRAFT' && <PermissionGuard module="reports" action="edit"><Button size="sm" variant="outline" onClick={() => { setEditingReport(report); setShowReportForm(true) }}><Pencil className="h-4 w-4" />Edit</Button></PermissionGuard>}
                   {report.pdfUrl && <Button size="sm" variant="outline" onClick={() => handleView(report.id)}><Eye className="h-4 w-4" />View</Button>}
-                  <Button size="sm" variant="outline" loading={downloadingReportId === report.id} disabled={downloadingReportId !== null} onClick={() => handleDownload(report.id, report.reportDate)}>{downloadingReportId !== report.id && <Download className="h-4 w-4" />}Download</Button>
+                  <Button size="sm" variant="outline" loading={downloadingReportId === report.id} disabled={downloadingReportId !== null} onClick={() => handleDownload(report)}>{downloadingReportId !== report.id && <Download className="h-4 w-4" />}Download</Button>
                   {report.status === 'DRAFT' && <PermissionGuard module="reports" action="delete"><Button size="sm" variant="outline" className="text-destructive" loading={deletingReportId === report.id} onClick={() => handleDelete(report.id)}><Trash2 className="h-4 w-4" />Delete</Button></PermissionGuard>}
                 </div>
               </CardContent>

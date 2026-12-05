@@ -1791,6 +1791,12 @@ export interface CommissionInvoiceResponse {
   data: {
     invoice: CommissionInvoice;
     commission: ManagerCommission;
+    vatDetails?: {
+      originalAmount: number;
+      vatExclusiveBase: number;
+      vatType: string;
+      vatRate: number;
+    };
   };
 }
 

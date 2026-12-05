@@ -20,7 +20,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { FormDatePicker } from '@/components/ui/form-date-picker'
-import { billInvoicesAPI, demandLettersAPI, invoicesAPI, paymentsAPI, tenantReportsAPI, tenantsAPI } from '@/lib/api'
+import { billInvoicesAPI, demandLettersAPI, invoicesAPI, paymentsAPI, tenantsAPI } from '@/lib/api'
+import { createInvoicePdf } from '@/lib/invoicePdf'
+import { createPaymentReceiptPdf, createTenantPaymentReportPdf, createUtilityBillInvoicePdf, paymentReceiptData, tenantPaymentReportData } from '@/lib/financialPdf'
+import { billInvoiceFilename, invoiceFilename, receiptFilename, tenantReportFilename } from '@/lib/financialFilename'
 import { formatExactKes } from '@/lib/numberFormat'
 import { BillInvoice, DemandLetter, Invoice, PaymentReport, PermissionCode, Tenant } from '@/types'
 
@@ -125,14 +128,14 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
       setTenant(tenantRecord)
       if (kind === 'invoices') {
         setRows((await invoicesAPI.getInvoicesByTenant(tenantId)).data)
-        const reports = await paymentsAPI.getPaymentsByTenant(tenantId)
+        const reports = await paymentsAPI.getAllPaymentsByTenant(tenantId)
         const receipts = new Map<string, PaymentReport>()
         reports.forEach((report) => {
           if (report.receiptUrl || report.receiptNumber) report.invoices?.forEach((invoice) => receipts.set(invoice.id, report))
         })
         setReceiptByInvoiceId(receipts)
       }
-      if (kind === 'payment-reports') setRows(await paymentsAPI.getPaymentsByTenant(tenantId))
+      if (kind === 'payment-reports') setRows(await paymentsAPI.getAllPaymentsByTenant(tenantId))
       if (kind === 'bill-invoices') setRows((await billInvoicesAPI.getByTenant(tenantId)).data)
       if (kind === 'demand-letters') setRows((await demandLettersAPI.getAll({ tenantId })).data)
       if (kind === 'overdue-invoices') setRows((await demandLettersAPI.getOverdueInvoices(tenantId)).invoices)
@@ -173,13 +176,15 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
       setBusyId(row.id)
       if (kind === 'invoices' || kind === 'overdue-invoices') {
         const invoice = row as Invoice
-        saveBlob(await invoicesAPI.downloadInvoice(invoice.id), `${invoice.invoiceNumber}.pdf`)
+        const fullInvoice = await invoicesAPI.getInvoiceById(invoice.id)
+        saveBlob(await createInvoicePdf(fullInvoice), invoiceFilename(fullInvoice))
       } else if (kind === 'payment-reports') {
         const report = row as PaymentReport
-        saveBlob(await paymentsAPI.downloadReceipt(report.id), `${report.receiptNumber || 'receipt'}.pdf`)
+        saveBlob(await createPaymentReceiptPdf(paymentReceiptData(report, tenant)), receiptFilename(report, tenant))
       } else if (kind === 'bill-invoices') {
         const invoice = row as BillInvoice
-        saveBlob(await billInvoicesAPI.download(invoice.id), `${invoice.invoiceNumber}.pdf`)
+        const fullInvoice = await billInvoicesAPI.getById(invoice.id)
+        saveBlob(await createUtilityBillInvoicePdf(fullInvoice), billInvoiceFilename(fullInvoice))
       } else {
         const letter = row as DemandLetter
         saveBlob(await demandLettersAPI.downloadPDF(letter.id), `${letter.letterNumber}.pdf`)
@@ -216,7 +221,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   async function downloadReceipt(report: PaymentReport) {
     try {
       setBusyId(report.id)
-      saveBlob(await paymentsAPI.downloadReceipt(report.id), `${report.receiptNumber || 'receipt'}.pdf`)
+      saveBlob(await createPaymentReceiptPdf(paymentReceiptData(report, tenant)), receiptFilename(report, tenant))
       toast.success('Receipt download started')
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : 'Receipt download failed')
@@ -229,7 +234,8 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
     if (!tenant) return
     try {
       setDownloadingAll(true)
-      saveBlob(await tenantReportsAPI.downloadPaymentReport(tenant.id), `Payment_Reports_${tenant.fullName.replace(/\s+/g, '_')}.pdf`)
+      const reports = rows as PaymentReport[]
+      saveBlob(await createTenantPaymentReportPdf(tenantPaymentReportData(tenant, reports)), tenantReportFilename(tenant, 'TenantPaymentReport'))
       toast.success('Payment report downloaded')
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : 'Failed to download payment report')

@@ -904,9 +904,9 @@ export const paymentsAPI = {
     }
   },
 
-  getPaymentsByTenant: async (tenantId: string): Promise<PaymentReport[]> => {
+  getPaymentsByTenant: async (tenantId: string, options: { page?: number; limit?: number } = {}): Promise<PaymentReport[]> => {
     try {
-      const response = await api.get(`/payments/tenant/${tenantId}`);
+      const response = await api.get(`/payments/tenant/${tenantId}`, { params: options });
       
       // FIX: Extract data from the response structure { success, data, meta }
       if (!response.data || !response.data.success) {
@@ -923,6 +923,17 @@ export const paymentsAPI = {
         'Failed to fetch tenant payment reports';
       throw new Error(message);
     }
+  },
+
+  getAllPaymentsByTenant: async (tenantId: string): Promise<PaymentReport[]> => {
+    const firstPage = await api.get(`/payments/tenant/${tenantId}`, { params: { page: 1, limit: 100 } });
+    if (!firstPage.data?.success) throw new Error(firstPage.data?.message || 'Invalid response from server');
+    const reports = firstPage.data.data || [];
+    const totalPages = Number(firstPage.data.meta?.totalPages || 1);
+    if (totalPages <= 1) return reports;
+
+    const remainingPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => api.get(`/payments/tenant/${tenantId}`, { params: { page: index + 2, limit: 100 } })));
+    return [...reports, ...remainingPages.flatMap((response) => response.data?.data || [])];
   },
 
   previewPayment: async (tenantId: string, options: { includeCredit?: boolean; paymentPeriod?: string } = {}): Promise<PaymentPreview> => {
@@ -2136,7 +2147,25 @@ export const commissionsAPI = {
     }
   },
 
-  // NEW: Download commission invoice PDF
+  getCommissionInvoiceForDownload: async (commissionId: string): Promise<CommissionInvoiceResponse['data']> => {
+    try {
+      const { data } = await api.get<CommissionInvoiceResponse>(
+        `/commissions/${commissionId}/commission-invoice/download`,
+        { params: { format: 'json' } }
+      );
+      if (!data?.success || !data.data?.invoice || !data.data.commission) {
+        throw new Error('The server did not return the saved commission invoice details.');
+      }
+      return data.data;
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        throw new Error(error.response?.data?.message || 'Failed to load the saved commission invoice.');
+      }
+      throw error;
+    }
+  },
+
+  // Download the original stored commission invoice PDF.
   downloadCommissionInvoice: async (commissionId: string): Promise<Blob> => {
     try {
       const response = await api.get(

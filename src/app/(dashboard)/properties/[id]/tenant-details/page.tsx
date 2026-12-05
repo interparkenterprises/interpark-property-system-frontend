@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
 import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, CreatePaymentReportRequest, TenantLeftReason } from '@/types';
-import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI, tenantReportsAPI } from '@/lib/api';
+import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI } from '@/lib/api';
+import { createComprehensiveTenantReportPdf, createTenantBillPaymentReportPdf, createTenantPaymentReportPdf, tenantBillReportData, tenantPaymentReportData } from '@/lib/financialPdf';
+import { financialFilename, tenantReportFilename } from '@/lib/financialFilename';
 import { Button } from '@/components/ui/button';
 import { Dialog,  DialogContent,  DialogDescription,  DialogFooter,  DialogHeader,  DialogTitle,} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -313,7 +315,7 @@ export default function TenantDetailPage() {
     
     try {
       setPaymentReportsLoading(true);
-      const reports = await paymentsAPI.getPaymentsByTenant(tenantId);
+      const reports = await paymentsAPI.getAllPaymentsByTenant(tenantId);
       if (Array.isArray(reports)) {
         setPaymentReports(reports);
       } else {
@@ -677,9 +679,9 @@ export default function TenantDetailPage() {
   const handleBatchDownloadReports = async () => {
     if (!tenant || !selectedReports.length) return
     const reports = [
-      { id: 'payment', filename: `Payment_Reports_${tenant.fullName.replace(/\s+/g, '_')}.pdf`, download: () => tenantReportsAPI.downloadPaymentReport(tenant.id) },
-      { id: 'bill', filename: `Bill_Report_${tenant.fullName.replace(/\s+/g, '_')}.pdf`, download: () => tenantReportsAPI.downloadBillReport(tenant.id) },
-      { id: 'comprehensive', filename: `Comprehensive_Report_${tenant.fullName.replace(/\s+/g, '_')}.pdf`, download: () => tenantReportsAPI.downloadComprehensiveReport(tenant.id) },
+      { id: 'payment', filename: tenantReportFilename(tenant, 'TenantPaymentReport'), download: () => createTenantPaymentReportPdf(tenantPaymentReportData(tenant, paymentReports)) },
+      { id: 'bill', filename: tenantReportFilename(tenant, 'TenantBillPaymentReport'), download: () => createTenantBillPaymentReportPdf(tenantBillReportData(tenant, billInvoices)) },
+      { id: 'comprehensive', filename: tenantReportFilename(tenant, 'ComprehensiveTenantPaymentReport'), download: () => createComprehensiveTenantReportPdf(tenant, invoices, paymentReports, billInvoices) },
     ].filter((report) => selectedReports.includes(report.id))
     setDownloadingReports(true)
     try {
@@ -689,7 +691,7 @@ export default function TenantDetailPage() {
       if (!completed.length) throw new Error('None of the selected reports could be generated.')
       const zip = new JSZip()
       completed.forEach(({ value }) => zip.file(value.filename, value.blob))
-      saveBlob(await zip.generateAsync({ type: 'blob' }), `Tenant_Reports_${tenant.fullName.replace(/\s+/g, '_')}.zip`)
+      saveBlob(await zip.generateAsync({ type: 'blob' }), financialFilename({ property: tenant.unit?.property?.name, tenant: tenant.fullName, documentType: 'TenantFinancialReports', period: 'FullHistory', extension: 'zip' }))
       if (failures.length) toast.warning(`${completed.length} report(s) downloaded; ${failures.length} selected report(s) failed. Please retry the failed selection.`)
       else toast.success(`${completed.length} report(s) downloaded in one ZIP.`)
     } catch (error) {

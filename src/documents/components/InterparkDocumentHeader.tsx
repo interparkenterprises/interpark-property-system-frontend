@@ -9,14 +9,13 @@ const styles = StyleSheet.create({
 })
 
 /** The approved Interpark document masthead, shared by all React PDF documents. */
-export function InterparkDocumentHeader() {
+export function InterparkDocumentHeader({ fixed = true }: { fixed?: boolean }) {
   // The PNGs are lossless rasterisations of the approved SVG artwork. React PDF
   // reliably embeds PNGs, while retaining the SVG originals as source assets.
   const baseUrl = typeof window === 'undefined' ? '' : window.location.origin
-  return <View style={styles.header} fixed>
-    <Image src={`${baseUrl}/head-terms/interpark-header-wordmark.png`} style={styles.wordmark} />
-    <Image src={`${baseUrl}/head-terms/interpark-header-ribbon.png`} style={styles.ribbon} />
-    <Image src={`${baseUrl}/head-terms/interpark-header-wordmark.png`} style={styles.watermark} />
+  return <View style={styles.header} fixed={fixed}>
+    <Image cache={false} src={`${baseUrl}/head-terms/interpark-header-wordmark.png`} style={styles.wordmark} />
+    <Image cache={false} src={`${baseUrl}/head-terms/interpark-header-ribbon.png`} style={styles.ribbon} />
   </View>
 }
 

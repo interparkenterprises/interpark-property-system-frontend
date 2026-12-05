@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { otherIncomeAPI } from '@/lib/api';
+import { createOtherIncomeInvoicePdf } from '@/lib/financialPdf';
+import { otherIncomeInvoiceFilename } from '@/lib/financialFilename';
 import {
   InvoiceStatus,
   OtherIncome,
@@ -188,11 +190,11 @@ export default function OtherIncomeDetailsPage() {
 
     try {
       setDownloadingInvoice(true);
-      const blob = await otherIncomeAPI.downloadInvoice(income.id);
+      const blob = await createOtherIncomeInvoicePdf(income);
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${income.invoiceNumber || `other-income-${income.id}`}.pdf`;
+      link.download = otherIncomeInvoiceFilename(income);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
