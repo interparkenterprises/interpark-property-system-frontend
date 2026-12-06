@@ -12,7 +12,7 @@ export type ExcelColumn<Row> = Omit<CellPresentation, 'kind'> & {
   width: number
 } & (
   | { kind: 'currency' | 'amount' | 'quantity' | 'percent'; total?: 'provided' | 'sum' }
-  | { kind: 'text' | 'status' | 'date'; total?: 'label' }
+  | { kind: 'text' | 'status' | 'date' | 'dateOrText'; total?: 'label' }
 )
 
 type TableOptions<Row> = {

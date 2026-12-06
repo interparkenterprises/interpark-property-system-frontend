@@ -356,7 +356,6 @@ export function PropertyFinancialWorkspace() {
     }
   };
 
-  // Update the handleExportRentReport function
   const handleExportRentReport = async () => {
     if (!rentReportData) {
       toast.error('No data available for export.');
@@ -365,7 +364,7 @@ export function PropertyFinancialWorkspace() {
     
     setExportingRentReport(true);
     try {
-      const { exportRentReportToExcel } = await import('@/lib/excelRentReportGenerator');
+      const { exportRentReportToExcel } = await import('@/documents/excel/reports/rent');
       
       // Ensure we have the correct data structure
       const reportData = {
@@ -378,25 +377,11 @@ export function PropertyFinancialWorkspace() {
         }
       };
       
-      const { buffer, filename } = await exportRentReportToExcel(reportData, {
+      await exportRentReportToExcel(reportData, {
         periodFrom: rentReportFilters.dateFrom,
         periodTo: rentReportFilters.dateTo,
         status: rentReportFilters.status
       });
-      
-      // Create blob from buffer
-      const uint8Array = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : new Uint8Array(buffer as unknown as ArrayBuffer);
-      const blob = new Blob([uint8Array], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
       
       toast.success('Rent report export initiated.');
     } catch (error) {
@@ -408,7 +393,6 @@ export function PropertyFinancialWorkspace() {
   };
 
 
-  // Export Bills Report to Excel
   const handleExportBillsReport = async () => {
     if (!billsReportData) {
       toast.error('No data available for export.');
@@ -417,25 +401,13 @@ export function PropertyFinancialWorkspace() {
     
     setExportingBillsReport(true);
     try {
-      const { exportBillsReportToExcel } = await import('@/lib/excelBillsReportGenerator');
-      const { buffer, filename } = await exportBillsReportToExcel(billsReportData, {
+      const { exportBillsReportToExcel } = await import('@/documents/excel/reports/bills');
+      await exportBillsReportToExcel(billsReportData, {
         periodFrom: billsReportFilters.dateFrom,
         periodTo: billsReportFilters.dateTo,
         billType: billsReportFilters.billType,
         status: billsReportFilters.status
       });
-      
-      // Create blob from buffer (convert to Uint8Array)
-      const uint8Array = new Uint8Array(buffer);
-      const blob = new Blob([uint8Array], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      link.click();
-      window.URL.revokeObjectURL(url);
       
       toast.success('Bills report export initiated.');
     } catch (error) {
@@ -445,7 +417,6 @@ export function PropertyFinancialWorkspace() {
       setExportingBillsReport(false);
     }
   };
-  // Update the handleExportUpcomingPayments function to accept date range
   const handleExportUpcomingPayments = async () => {
     if (!nextPaymentsData || !property) {
       toast.error('No data available for export.');
@@ -455,31 +426,16 @@ export function PropertyFinancialWorkspace() {
     setExportingUpcomingPayments(true);
 
     try {
-      const { exportUpcomingPaymentsToExcel } = await import('@/lib/excelUpcomingPaymentsGenerator');
-      const { buffer, filename } = await exportUpcomingPaymentsToExcel(
+      const { exportUpcomingPaymentsToExcel } = await import('@/documents/excel/reports/upcomingPayments');
+      await exportUpcomingPaymentsToExcel(
         nextPaymentsData,
         {
           propertyName: property.name,
-          exportDate: new Date().toLocaleDateString(),
           dateFrom: upcomingDateFrom || undefined,
           dateTo: upcomingDateTo || undefined,
         },
-        filteredPayments // Pass filtered payments
+        filteredPayments
       );
-
-      // Create blob and download
-      const blobData = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : new Uint8Array(buffer as unknown as ArrayBuffer);
-      const blob = new Blob([blobData], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
 
       toast.success('Upcoming payments report export initiated.');
     } catch (error) {

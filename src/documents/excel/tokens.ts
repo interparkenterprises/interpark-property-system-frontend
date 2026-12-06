@@ -35,9 +35,12 @@ export const excelTokens = {
     text: '@',
   },
   wholeQuantityFormat: '#,##0',
+  monthFormat: 'mmm yyyy',
+  dateTimeFormat: 'dd mmm yyyy hh:mm:ss',
   print: {
     a4: 9,
     a3: 8,
+    wideTableScale: 85,
     margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.2 },
   },
 } as const

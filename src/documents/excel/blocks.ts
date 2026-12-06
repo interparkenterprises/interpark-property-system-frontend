@@ -2,7 +2,7 @@ import type { Worksheet } from 'exceljs'
 import { cellFont, cellValue, fill, rule, styleCell, type CellPresentation, type ExcelValue } from './cells'
 import { excelBrand, excelTokens as tokens } from './tokens'
 
-type InfoEntry = CellPresentation & { label: string; value: ExcelValue }
+export type ExcelInfoEntry = CellPresentation & { label: string; value: ExcelValue }
 
 function span(sheet: Worksheet, row: number, first: number, last: number) {
   if (last > first) sheet.mergeCells(row, first, row, last)
@@ -39,7 +39,7 @@ export function writeTitleBlock(
   sheet: Worksheet,
   row: number,
   lastColumn: number,
-  meta: { title: string; property?: string; period?: string; generated: Date; currency?: string },
+  meta: { title: string; property?: string; period?: string; generated: Date; generatedFormat?: string; currency?: string },
 ) {
   const title = span(sheet, row, 1, lastColumn)
   title.value = meta.title
@@ -48,16 +48,16 @@ export function writeTitleBlock(
   sheet.getRow(row).height = tokens.row.title
   fitText(sheet, row, 1, lastColumn, meta.title)
 
-  const entries: InfoEntry[] = [
+  const entries: ExcelInfoEntry[] = [
     { label: 'Property', value: meta.property },
     { label: 'Reporting period', value: meta.period },
-    { label: 'Generated', value: meta.generated, kind: 'date' },
+    { label: 'Generated', value: meta.generated, kind: 'date', format: meta.generatedFormat },
     { label: 'Currency', value: meta.currency },
   ]
   return writeInformation(sheet, row + 1, Math.min(lastColumn, 4), entries.filter(({ value }) => value != null))
 }
 
-export function writeInformation(sheet: Worksheet, row: number, lastColumn: number, entries: readonly InfoEntry[]) {
+export function writeInformation(sheet: Worksheet, row: number, lastColumn: number, entries: readonly ExcelInfoEntry[]) {
   for (const { label, value, ...presentation } of entries) {
     const labelCell = sheet.getCell(row, 1)
     styleCell(labelCell)
@@ -73,7 +73,7 @@ export function writeInformation(sheet: Worksheet, row: number, lastColumn: numb
   return row
 }
 
-export function writeHorizontalSummary(sheet: Worksheet, row: number, entries: readonly InfoEntry[], columnsPerMetric = 1) {
+export function writeHorizontalSummary(sheet: Worksheet, row: number, entries: readonly ExcelInfoEntry[], columnsPerMetric = 1) {
   entries.forEach(({ label, value, ...presentation }, index) => {
     const first = 1 + index * columnsPerMetric
     const last = first + columnsPerMetric - 1
@@ -102,13 +102,25 @@ export function writeBranding(sheet: Worksheet, row: number, lastColumn: number)
   return row + 1
 }
 
-export function writeCover(sheet: Worksheet, title: string, generated: Date, logoBase64: string, lastColumn: number) {
+export function writeCover(
+  sheet: Worksheet, title: string, generated: Date, logoBase64: string, lastColumn: number,
+  options?: { details: readonly ExcelInfoEntry[]; signature?: boolean; generatedFormat?: string },
+) {
   const logo = sheet.workbook.addImage({ base64: logoBase64, extension: 'png' })
   sheet.addImage(logo, {
     tl: { col: 0, row: 0 },
     ext: { width: excelBrand.logoWidth, height: excelBrand.logoHeight },
   })
   sheet.getRow(1).height = 42
-  const nextRow = writeTitleBlock(sheet, 3, lastColumn, { title, generated })
-  return writeBranding(sheet, nextRow + 2, lastColumn)
+  let row = writeTitleBlock(sheet, 3, lastColumn, { title, generated, generatedFormat: options?.generatedFormat })
+  if (options) {
+    row = writeInformation(sheet, writeGap(sheet, row), lastColumn, options.details)
+    if (options.signature) {
+      row = writeInformation(sheet, writeGap(sheet, row), lastColumn, [
+        { label: 'Report Prepared By', value: '_________________________' },
+        { label: 'Signature', value: null },
+      ])
+    }
+  }
+  return writeBranding(sheet, row + 2, lastColumn)
 }

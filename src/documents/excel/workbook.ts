@@ -19,7 +19,11 @@ export function addExcelWorksheet(
   workbook: Workbook,
   name: string,
   widths: readonly number[],
-  { orientation = 'portrait', wide = false }: { orientation?: 'portrait' | 'landscape'; wide?: boolean } = {},
+  { orientation = 'portrait', wide = false, printScale }: {
+    orientation?: 'portrait' | 'landscape'
+    wide?: boolean
+    printScale?: number
+  } = {},
 ) {
   const sheet = workbook.addWorksheet(name, {
     properties: { defaultRowHeight: tokens.row.body },
@@ -29,9 +33,9 @@ export function addExcelWorksheet(
       paperSize: (wide ? tokens.print.a3 : tokens.print.a4) as PageSetup['paperSize'],
       orientation,
       margins: { ...tokens.print.margins },
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
+      ...(printScale == null
+        ? { fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+        : { fitToPage: false, scale: printScale }),
       showGridLines: false,
     },
     headerFooter: { oddFooter: `&L${excelBrand.name}&C${excelBrand.website}&RPage &P of &N` },

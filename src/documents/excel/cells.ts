@@ -1,7 +1,7 @@
 import type { Cell, CellValue, Fill, Font } from 'exceljs'
 import { excelTokens as tokens } from './tokens'
 
-export type ExcelCellKind = keyof typeof tokens.format | 'status'
+export type ExcelCellKind = keyof typeof tokens.format | 'status' | 'dateOrText'
 export type ExcelValue = string | number | Date | null | undefined
 export type CellPresentation = {
   kind?: ExcelCellKind
@@ -27,18 +27,23 @@ const numeric = new Set<ExcelCellKind>(['currency', 'amount', 'percent', 'quanti
 const statusTones = {
   PAID: 'positive', OCCUPIED: 'positive', UNPAID: 'negative', OVERDUE: 'negative',
   PARTIAL: 'warning', UPCOMING: 'brand', VACANT: 'muted',
+  CREDIT: 'brand', PREPAID: 'brand', OVERPAID: 'brand',
+  DUE_TODAY: 'warning', DUE_SOON: 'warning', GRACE_PERIOD_SOON: 'warning',
+  EXCELLENT: 'positive', GOOD: 'positive', AVERAGE: 'warning', POOR: 'negative',
 } as const
 
 export function cellValue(value: ExcelValue, kind: ExcelCellKind): string | number | Date | null {
   if (value == null || value === '') return null
   if (kind === 'date') return value instanceof Date && Number.isFinite(value.getTime()) ? value : null
+  if (kind === 'dateOrText') return value instanceof Date ? cellValue(value, 'date') : String(value)
   if (numeric.has(kind)) return typeof value === 'number' && Number.isFinite(value) ? value : null
   return String(value)
 }
 
 export function styleCell(cell: Cell, { kind = 'text', format, alignment }: CellPresentation = {}) {
   cell.font = cellFont
-  const defaultFormat = kind === 'status' ? tokens.format.text : tokens.format[kind]
+  const formatKind = kind === 'status' ? 'text' : kind === 'dateOrText' ? 'date' : kind
+  const defaultFormat = tokens.format[formatKind]
   const wholeQuantity = kind === 'quantity' && typeof cell.value === 'number' && Number.isInteger(cell.value)
   cell.numFmt = format ?? (wholeQuantity ? tokens.wholeQuantityFormat : defaultFormat)
   cell.alignment = {
@@ -48,7 +53,7 @@ export function styleCell(cell: Cell, { kind = 'text', format, alignment }: Cell
   }
 
   if (kind === 'status' && typeof cell.value === 'string') {
-    const key = cell.value.trim().toUpperCase()
+    const key = cell.value.trim().toUpperCase().replace(/[ -]+/g, '_')
     if (!Object.hasOwn(statusTones, key)) return
     const tone = statusTones[key as keyof typeof statusTones]
     cell.font = { ...cellFont, bold: tokens.font.bold, color: { argb: tokens.color[tone] } }
