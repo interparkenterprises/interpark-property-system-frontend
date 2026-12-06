@@ -697,8 +697,6 @@ export function PropertyFinancialWorkspace() {
     }
   };
 
-  // Export to Excel using the separated utility
-  // Update the exportToExcel function
   const exportToExcel = async () => {
     if (!property) return;
 
@@ -712,25 +710,12 @@ export function PropertyFinancialWorkspace() {
     setExporting(true);
 
     try {
-      // Use collection statement data if available, otherwise fallback to property data
-      const dataForExport = collectionStatement || property;
-      
-      const { buffer, filename } = await exportPropertyToExcel(
-        property, 
-        selectedSections, 
+      await exportPropertyToExcel(
+        property,
+        selectedSections,
         totals,
-        dataForExport
+        collectionStatement
       );
-      
-      const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      link.click();
-      window.URL.revokeObjectURL(url);
 
       setShowExportModal(false);
       toast.success('Collection statement export initiated.');
