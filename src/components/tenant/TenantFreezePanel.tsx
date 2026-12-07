@@ -85,10 +85,10 @@ export function TenantFreezePanel({ tenant, canManage, onTenantChange, onFinanci
 
   return (
     <>
-      <Card>
+      <Card className="border-destructive/50 bg-destructive/5">
         <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="flex items-center gap-2"><Snowflake className="size-5 text-primary" />Tenant freeze</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-destructive"><Snowflake className="size-5" />Tenant freeze</CardTitle>
             <CardDescription>Manage period-based financial restrictions without changing tenant lifecycle status.</CardDescription>
           </div>
           <Badge variant={effective.state === 'active' ? 'destructive' : effective.state === 'scheduled' ? 'warning' : 'neutral'}>
@@ -97,7 +97,7 @@ export function TenantFreezePanel({ tenant, canManage, onTenantChange, onFinanci
         </CardHeader>
         <CardContent className="space-y-4">
           {effective.period && (
-            <div className="grid gap-3 rounded-lg border border-border bg-muted/20 p-4 text-sm sm:grid-cols-3">
+            <div className="grid gap-3 rounded-lg border border-destructive/30 bg-background/70 p-4 text-sm sm:grid-cols-3">
               <div><p className="text-muted-foreground">Starts</p><p className="font-medium">{formatDate(effective.period.startDate)}</p></div>
               <div><p className="text-muted-foreground">Ends</p><p className="font-medium">{formatDate(effective.period.endDate)}</p></div>
               <div><p className="text-muted-foreground">Reason</p><p className="font-medium">{effective.period.reason || 'Not provided'}</p></div>
@@ -105,16 +105,16 @@ export function TenantFreezePanel({ tenant, canManage, onTenantChange, onFinanci
           )}
           {canManage && (
             <div className="flex flex-wrap gap-2">
-              {effective.state === 'none' && <Button onClick={() => openAction('freeze')}><LockKeyhole className="size-4" />Freeze tenant</Button>}
+              {effective.state === 'none' && <Button variant="destructive" onClick={() => openAction('freeze')}><LockKeyhole className="size-4" />Freeze tenant</Button>}
               {effective.state === 'active' && <Button variant="outline" onClick={() => openAction('unfreeze')}><UnlockKeyhole className="size-4" />Unfreeze tenant</Button>}
               <Button variant="outline" onClick={() => void loadHistory()} disabled={historyLoading}><History className="size-4" />Refresh history</Button>
             </div>
           )}
           {canManage && history.length > 0 && (
-            <div className="space-y-2 border-t border-border pt-4">
+            <div className="space-y-2 border-t border-destructive/30 pt-4">
               <h3 className="text-sm font-semibold">Freeze history</h3>
               {history.map((item) => (
-                <div key={item.id} className="rounded-md border border-border p-3 text-sm">
+                <div key={item.id} className="rounded-md border border-destructive/30 bg-background/70 p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">{formatDate(item.startDate)} – {formatDate(item.endDate)}</span><Badge variant={item.isOpen ? 'warning' : 'neutral'}>{item.isOpen ? 'Open' : `${item.durationDays} days`}</Badge></div>
                   <p className="mt-1 text-muted-foreground">{item.reason || 'No reason provided'} · Arrears at start {formatExactKes(item.arrearsAtStart)}</p>
                 </div>
@@ -135,7 +135,7 @@ export function TenantFreezePanel({ tenant, canManage, onTenantChange, onFinanci
             {action === 'freeze' && <FormDatePicker value={endDate} onChange={setEndDate} min={startDate} label="Freeze end date" helperText="Optional. Leave blank for an open-ended freeze." />}
             <div className="space-y-2"><Label htmlFor="freeze-reason">Reason (optional)</Label><Textarea id="freeze-reason" value={reason} onChange={(event) => setReason(event.target.value)} /></div>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setAction(null)} disabled={submitting}>Cancel</Button><Button onClick={() => void submit()} disabled={submitting || !startDate} loading={submitting}>{action === 'freeze' ? 'Freeze tenant' : 'Unfreeze tenant'}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setAction(null)} disabled={submitting}>Cancel</Button><Button variant={action === 'freeze' ? 'destructive' : 'default'} onClick={() => void submit()} disabled={submitting || !startDate} loading={submitting}>{action === 'freeze' ? 'Freeze tenant' : 'Unfreeze tenant'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </>

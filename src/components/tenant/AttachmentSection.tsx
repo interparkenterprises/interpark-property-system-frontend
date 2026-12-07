@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { FileUpload } from '@/components/ui/file-upload';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import {
@@ -31,7 +32,6 @@ import {
   Pencil,
   Trash2,
   Loader2,
-  FolderOpen,
 } from 'lucide-react';
 
 interface AttachmentSectionProps {
@@ -305,23 +305,18 @@ export function AttachmentSection({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200"
     >
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center shrink-0">
-            <FolderOpen className="w-5 h-5 text-purple-700" />
-          </div>
+      <Card>
+        <CardHeader>
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Attachments</h2>
-            <p className="text-sm text-gray-600">{attachments.length} file(s)</p>
+            <CardTitle>Attachments</CardTitle>
+            <CardDescription>{attachments.length} file(s)</CardDescription>
           </div>
-        </div>
+        </CardHeader>
+        <CardContent className="space-y-6">
 
-      </div>
-
-      {canUpload && (
-        <div className="mb-6 space-y-3">
+        {canUpload && (
+          <div className="space-y-3">
           <FileUpload
             id="tenant-attachment"
             value={selectedUpload}
@@ -341,7 +336,7 @@ export function AttachmentSection({
         </div>
       )}
 
-      {loading ? (
+        {loading ? (
         <div className="flex items-center justify-center py-12">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
@@ -491,7 +486,7 @@ export function AttachmentSection({
       )}
 
       {/* Rename Dialog */}
-      <Dialog open={showRenameDialog} onOpenChange={setShowRenameDialog}>
+          <Dialog open={showRenameDialog} onOpenChange={setShowRenameDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-gray-900">Rename Attachment</DialogTitle>
@@ -547,7 +542,9 @@ export function AttachmentSection({
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+          </Dialog>
+        </CardContent>
+      </Card>
     </motion.div>
   );
 }

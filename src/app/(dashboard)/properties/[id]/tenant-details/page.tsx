@@ -1079,13 +1079,6 @@ export default function TenantDetailPage() {
       )}
       </div>
 
-      <TenantFreezePanel
-        tenant={tenant}
-        canManage={isAdmin || isManager}
-        onTenantChange={setTenant}
-        onFinancialRefresh={async () => { await Promise.all([fetchInvoices(), fetchPaymentReports(), fetchOutstandingInvoices()]) }}
-      />
-
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Personal information</CardTitle><CardDescription>Contact and account identifiers.</CardDescription></CardHeader>
@@ -1163,6 +1156,13 @@ export default function TenantDetailPage() {
         tenantId={tenantId}
         isAdmin={isAdmin}
         isManager={isManager}
+      />
+
+      <TenantFreezePanel
+        tenant={tenant}
+        canManage={isAdmin || isManager}
+        onTenantChange={setTenant}
+        onFinancialRefresh={async () => { await Promise.all([fetchInvoices(), fetchPaymentReports(), fetchOutstandingInvoices()]) }}
       />
 
       <Dialog open={showDeleteTenantDialog} onOpenChange={setShowDeleteTenantDialog}>
