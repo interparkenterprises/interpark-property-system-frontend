@@ -6,7 +6,7 @@ import { PaymentReceiptDocument } from '@/documents/financial/PaymentReceiptDocu
 import { TenantPaymentReportDocument } from '@/documents/financial/TenantPaymentReportDocument'
 import { TenantBillPaymentReportDocument } from '@/documents/financial/TenantBillPaymentReportDocument'
 import { ComprehensiveTenantReportDocument } from '@/documents/financial/ComprehensiveTenantReportDocument'
-import { UtilityBillInvoiceDocument } from '@/documents/financial/UtilityBillInvoiceDocument'
+import { renderUtilityBillInvoiceBlob } from '@interpark/pdf/browser'
 import { DailyOperationsReportDocument } from '@/documents/reports/DailyOperationsReportDocument'
 import { CombinedArrearsReportDocument } from '@/documents/reports/CombinedArrearsReportDocument'
 import type { ArrearsResponse, BillInvoice, CommissionInvoiceResponse, DailyReport, Invoice, ManagerCommission, OtherIncome, OverdueTenantsResponse, PaymentReport, Property, Tenant } from '@/types'
@@ -36,7 +36,7 @@ export async function createComprehensiveTenantReportPdf(tenant: Tenant, invoice
 }
 
 export async function createUtilityBillInvoicePdf(invoice: BillInvoice) {
-  return pdf(<UtilityBillInvoiceDocument invoice={invoice} />).toBlob()
+  return renderUtilityBillInvoiceBlob(invoice)
 }
 
 export async function createDailyOperationsReportPdf(report: DailyReport) {
