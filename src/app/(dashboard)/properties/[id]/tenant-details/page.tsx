@@ -392,14 +392,24 @@ export default function TenantDetailPage() {
     }
   }, [showInvoiceDialog, tenant?.paymentSummary?.nextPayment?.dueDate]);
 
-  // Initialize payment period when dialog opens based on tenant's start date
+  // Initialize payment period when dialog opens based on NEXT DUE DATE, falling back to current period
   useEffect(() => {
     if (showCreatePaymentDialog && tenant && !paymentForm.paymentPeriod) {
-      const currentPeriod = getCurrentPeriod(tenant.rentStart || '', tenant.paymentPolicy);
-      if (currentPeriod) {
+      let defaultPeriod = '';
+      
+      // 1. Priority: Use the next payment due date (prevents defaulting to current month if already paid)
+      if (tenant.paymentSummary?.nextPayment?.dueDate) {
+        defaultPeriod = getPeriodFromDate(tenant.paymentSummary.nextPayment.dueDate, tenant.paymentPolicy);
+      } 
+      // 2. Fallback: Current calendar period based on rent start
+      else if (tenant.rentStart) {
+        defaultPeriod = getCurrentPeriod(tenant.rentStart, tenant.paymentPolicy);
+      }
+
+      if (defaultPeriod) {
         setPaymentForm(prev => ({
           ...prev,
-          paymentPeriod: currentPeriod
+          paymentPeriod: defaultPeriod
         }));
       }
     }
@@ -505,6 +515,21 @@ export default function TenantDetailPage() {
       const currentYearAnniversary = new Date(now.getFullYear(), startDate.getMonth(), startDate.getDate());
       const yearOffset = now >= currentYearAnniversary ? 0 : 1;
       return (now.getFullYear() - yearOffset).toString();
+    }
+    return '';
+  };
+  //  ADD THIS NEW HELPER: Derive payment period from a specific date (e.g., next due date)
+  const getPeriodFromDate = (dateStr: string, paymentPolicy: string) => {
+    const date = new Date(dateStr);
+    if (paymentPolicy === 'MONTHLY') {
+      return date.toISOString().slice(0, 7); // YYYY-MM
+    } else if (paymentPolicy === 'QUARTERLY') {
+      const year = date.getFullYear();
+      const month = date.getMonth();
+      const quarter = Math.floor(month / 3) + 1;
+      return `${year}-Q${quarter}`;
+    } else if (paymentPolicy === 'ANNUAL') {
+      return date.getFullYear().toString();
     }
     return '';
   };
@@ -3221,16 +3246,37 @@ export default function TenantDetailPage() {
                   <Label htmlFor="paymentPeriod" className="text-sm font-semibold text-gray-800">
                     Payment Period <span className="text-red-500">*</span>
                   </Label>
-                  {/* Current Period Indicator */}
+
+                  {/* Target Period Indicator may not be necessarily the current date */}
                   {tenant.rentStart && (
-                    <div className="p-3 bg-green-50 border border-green-200 rounded-lg mb-3">
+                    <div className={`p-3 border rounded-lg mb-3 ${
+                      tenant.paymentSummary?.nextPayment?.isOverdue 
+                        ? 'bg-red-50 border-red-200' 
+                        : 'bg-blue-50 border-blue-200'
+                    }`}>
                       <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                        <p className="text-sm text-green-800">
-                          <span className="font-semibold">Current {tenant.paymentPolicy} Period:</span>{' '}
-                          {tenant.paymentPolicy === 'MONTHLY' && new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-                          {tenant.paymentPolicy === 'QUARTERLY' && getQuarterPeriods(tenant.rentStart, 1)[0]?.display}
-                          {tenant.paymentPolicy === 'ANNUAL' && getAnnualPeriods(tenant.rentStart, 1)[0]?.display}
+                        <div className={`w-2 h-2 rounded-full animate-pulse ${
+                          tenant.paymentSummary?.nextPayment?.isOverdue ? 'bg-red-500' : 'bg-blue-500'
+                        }`}></div>
+                        <p className={`text-sm ${
+                          tenant.paymentSummary?.nextPayment?.isOverdue ? 'text-red-800' : 'text-blue-800'
+                        }`}>
+                          <span className="font-semibold">
+                            {tenant.paymentSummary?.nextPayment?.dueDate ? 'Next Due Period' : 'Current Period'}:
+                          </span>{' '}
+                          {tenant.paymentSummary?.nextPayment?.dueDate 
+                            ? (tenant.paymentPolicy === 'MONTHLY' 
+                                ? new Date(tenant.paymentSummary.nextPayment.dueDate).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                                : tenant.paymentPolicy === 'QUARTERLY' 
+                                  ? getPeriodFromDate(tenant.paymentSummary.nextPayment.dueDate, 'QUARTERLY').replace('-', ' ')
+                                  : getPeriodFromDate(tenant.paymentSummary.nextPayment.dueDate, 'ANNUAL'))
+                            : (tenant.paymentPolicy === 'MONTHLY' 
+                                ? new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                                : tenant.paymentPolicy === 'QUARTERLY' 
+                                  ? getQuarterPeriods(tenant.rentStart, 1)[0]?.display
+                                  : getAnnualPeriods(tenant.rentStart, 1)[0]?.display)
+                          }
+                          {tenant.paymentSummary?.nextPayment?.isOverdue && ' (OVERDUE)'}
                         </p>
                       </div>
                     </div>

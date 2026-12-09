@@ -1,5 +1,4 @@
 'use client';
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -34,9 +33,8 @@ import {
 } from '@/components/analytics/AnalyticsWidgets';
 
 /* ------------------------------------------------------------------ */
-/*  Formatters                                                         */
+/*  Formatters                                                        */
 /* ------------------------------------------------------------------ */
-
 const dateString = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
@@ -90,9 +88,8 @@ const trendLabel = (period: string): string => {
 };
 
 /* ------------------------------------------------------------------ */
-/*  Reason colors / badges                                             */
+/*  Reason colors / badges                                            */
 /* ------------------------------------------------------------------ */
-
 const REASON_COLORS: Record<string, string> = {
   LEASE_EXPIRED: '#f59e0b',
   VOLUNTARY: '#38bdf8',
@@ -137,9 +134,8 @@ const ReasonBadge = ({ reason }: { reason: string | null | undefined }) => {
 };
 
 /* ------------------------------------------------------------------ */
-/*  Improved charts                                                    */
+/*  Improved charts                                                   */
 /* ------------------------------------------------------------------ */
-
 const ChartEmpty = ({ message }: { message: string }) => (
   <div className="flex h-48 items-center justify-center text-sm text-slate-500">{message}</div>
 );
@@ -149,7 +145,6 @@ function DepartureTrendChart({ data }: { data: DomainTrendPoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.count));
   if (!data.length) return <ChartEmpty message="No departures in the selected period." />;
-
   return (
     <div className="select-none">
       <div className="flex h-56 items-end gap-2 sm:gap-3">
@@ -166,9 +161,7 @@ function DepartureTrendChart({ data }: { data: DomainTrendPoint[] }) {
               {active && (
                 <div className="pointer-events-none absolute -top-1 z-10 -translate-y-full rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-center shadow-lg">
                   <p className="text-[11px] text-slate-400">{trendLabel(d.period)}</p>
-                  <p className="text-sm font-bold text-white">
-                    {d.count} departed
-                  </p>
+                  <p className="text-sm font-bold text-white">{d.count} departed</p>
                 </div>
               )}
               <motion.div
@@ -176,11 +169,7 @@ function DepartureTrendChart({ data }: { data: DomainTrendPoint[] }) {
                 animate={{ height: `${heightPct}%` }}
                 transition={{ duration: 0.5, delay: i * 0.03, ease: 'easeOut' }}
                 className={`w-full max-w-10 rounded-t-lg bg-linear-to-t from-rose-600 via-rose-500 to-orange-400 transition-all duration-200 ${
-                  active
-                    ? 'brightness-125 shadow-[0_0_18px_rgba(244,63,94,0.45)]'
-                    : hover !== null
-                      ? 'opacity-60'
-                      : ''
+                  active ? 'brightness-125 shadow-[0_0_18px_rgba(244,63,94,0.45)]' : hover !== null ? 'opacity-60' : ''
                 }`}
               />
             </div>
@@ -208,30 +197,21 @@ function LeftReasonDonut({ data }: { data: Record<string, number> }) {
   const [active, setActive] = useState<number | null>(null);
   const entries = useMemo(
     () => Object.entries(data).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]),
-    [data],
+    [data]
   );
   const total = entries.reduce((sum, [, v]) => sum + v, 0);
   if (!total) return <ChartEmpty message="No departure reasons recorded for this period." />;
-
   const size = 200;
   const stroke = 28;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const gap = 3;
   let acc = 0;
-
   return (
     <div className="flex flex-col items-center gap-6 lg:flex-row lg:gap-8">
       <div className="relative shrink-0">
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke="#1e293b"
-            strokeWidth={stroke}
-          />
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth={stroke} />
           {entries.map(([key, value], i) => {
             const frac = value / total;
             const len = Math.max(0, frac * c - gap);
@@ -274,9 +254,7 @@ function LeftReasonDonut({ data }: { data: Record<string, number> }) {
               key={key}
               onMouseEnter={() => setActive(i)}
               onMouseLeave={() => setActive(null)}
-              className={`cursor-pointer rounded-lg px-2 py-1 transition ${
-                isActive ? 'bg-slate-700/50' : ''
-              }`}
+              className={`cursor-pointer rounded-lg px-2 py-1 transition ${isActive ? 'bg-slate-700/50' : ''}`}
             >
               <div className="flex items-center justify-between text-sm">
                 <span className="flex items-center gap-2 text-slate-200">
@@ -326,7 +304,6 @@ function PropertyChurnBars({ data }: { data: DomainPropertyPoint[] }) {
     '#f472b6',
     '#94a3b8',
   ];
-
   return (
     <ul className="space-y-3">
       {entries.map((d, i) => {
@@ -371,7 +348,6 @@ function ChurnInsights({ data }: { data: TenantChurnAnalytics }) {
     .sort((a, b) => b[1] - a[1])[0];
   const topProperty = [...data.byProperty].sort((a, b) => b.count - a.count)[0];
   const peak = [...data.trend].sort((a, b) => b.count - a.count)[0];
-
   const items = [
     topReason && {
       color: reasonColor(topReason[0]),
@@ -397,7 +373,6 @@ function ChurnInsights({ data }: { data: TenantChurnAnalytics }) {
       detail: formatTenure(data.summary.averageTenureDays),
     },
   ].filter(Boolean) as Array<{ color: string; title: string; detail: string }>;
-
   return (
     <ul className="space-y-4">
       {items.map((item) => (
@@ -417,9 +392,8 @@ function ChurnInsights({ data }: { data: TenantChurnAnalytics }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Tenant detail modal                                                */
+/*  Tenant detail modal                                               */
 /* ------------------------------------------------------------------ */
-
 interface DetailModalState {
   open: boolean;
   row: ChurnedTenant | null;
@@ -483,19 +457,21 @@ function TenantDetailModal({
   state,
   onClose,
   onRetry,
+  onRestoreSuccess,
 }: {
   state: DetailModalState;
   onClose: () => void;
   onRetry: () => void;
+  onRestoreSuccess?: () => void;
 }) {
   const { row, tenant, financials, loading, error } = state;
+  const [restoring, setRestoring] = useState(false);
+  const [restoreStatus, setRestoreStatus] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
 
   const fin: any = tenant?.financials ?? financials ?? {};
   const rentOutstanding: number = fin.rentOutstanding ?? 0;
   const billOutstanding: number = fin.billOutstanding ?? 0;
-  const totalOutstanding: number =
-    fin.totalOutstanding ?? rentOutstanding + billOutstanding;
-
+  const totalOutstanding: number = fin.totalOutstanding ?? rentOutstanding + billOutstanding;
   const records: Array<[string, number | null]> = tenant
     ? [
         ['Payment reports', tenant.paymentReports ? tenant.paymentReports.length : null],
@@ -505,7 +481,6 @@ function TenantDetailModal({
         ['Incomes', tenant.incomes ? tenant.incomes.length : null],
       ]
     : [];
-
   const displayName = tenant?.fullName ?? row?.name ?? 'Tenant';
   const initials =
     displayName
@@ -522,6 +497,34 @@ function TenantDetailModal({
   const reason = tenant?.leftReason ?? row?.leftReason ?? null;
   const tenure = tenant?.lifecycle?.tenureDays ?? row?.tenureDays ?? null;
   const monthlyRent = tenant?.rent ?? row?.rent ?? null;
+
+  const handleRestore = async () => {
+    if (!row?.id) return;
+    if (!window.confirm(`Are you sure you want to restore ${displayName} as an active tenant?`)) {
+      return;
+    }
+    setRestoring(true);
+    setRestoreStatus(null);
+    try {
+      const response = await tenantsAPI.restore(row.id, {});
+      if (response && response.success) {
+        setRestoreStatus({ type: 'success', message: response.message || 'Tenant restored successfully.' });
+        setTimeout(() => {
+          onRestoreSuccess?.();
+          onClose();
+        }, 1500);
+      } else {
+        setRestoreStatus({ type: 'error', message: (response as any)?.message || 'Failed to restore tenant.' });
+      }
+    } catch (err: any) {
+      setRestoreStatus({
+        type: 'error',
+        message: err.message || err.response?.data?.message || 'An unexpected error occurred.',
+      });
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   return (
     <motion.div
@@ -665,13 +668,43 @@ function TenantDetailModal({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-slate-700 bg-slate-800/70 px-6 py-4 text-right">
-          <button
-            onClick={onClose}
-            className="rounded-lg border border-slate-600 px-5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-slate-700"
-          >
-            Close
-          </button>
+        <div className="border-t border-slate-700 bg-slate-800/70 px-6 py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="text-sm min-h-5">
+              {restoreStatus?.type === 'error' && (
+                <p className="text-red-400">{restoreStatus.message}</p>
+              )}
+              {restoreStatus?.type === 'success' && (
+                <p className="text-emerald-400">{restoreStatus.message}</p>
+              )}
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={onClose}
+                disabled={restoring}
+                className="rounded-lg border border-slate-600 px-5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+              >
+                Close
+              </button>
+              <button
+                onClick={handleRestore}
+                disabled={restoring || restoreStatus?.type === 'success'}
+                className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50 flex items-center gap-2"
+              >
+                {restoring ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Restoring...
+                  </>
+                ) : (
+                  'Restore Tenant'
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       </motion.div>
     </motion.div>
@@ -679,13 +712,12 @@ function TenantDetailModal({
 }
 
 /* ------------------------------------------------------------------ */
-/*  Page                                                               */
+/*  Page                                                              */
 /* ------------------------------------------------------------------ */
-
 export default function DepartedTenantsPage() {
   const auth = useAuth();
-  const [draft, setDraft] = useState<FilterValues>(initialFilters);
-  const [filters, setFilters] = useState<FilterValues>(initialFilters);
+  const [draft, setDraft] = useState<FilterValues>(initialFilters());
+  const [filters, setFilters] = useState<FilterValues>(initialFilters());
   const [properties, setProperties] = useState<Property[]>([]);
   const [data, setData] = useState<TenantChurnAnalytics | null>(null);
   const [meta, setMeta] = useState<any>(null);
@@ -734,7 +766,6 @@ export default function DepartedTenantsPage() {
   }, [load]);
 
   /* ---------- tenant detail modal ---------- */
-
   const openTenantDetail = useCallback((rowItem: ChurnedTenant) => {
     setModal({
       open: true,
@@ -751,22 +782,19 @@ export default function DepartedTenantsPage() {
           tenantsAPI.getFinancials(rowItem.id).catch(() => null),
         ]);
         setModal((m) =>
-          m.row?.id === rowItem.id ? { ...m, tenant, financials, loading: false } : m,
+          m.row?.id === rowItem.id ? { ...m, tenant, financials, loading: false } : m
         );
       } catch {
         setModal((m) =>
           m.row?.id === rowItem.id
             ? { ...m, loading: false, error: 'Failed to load tenant details. Please try again.' }
-            : m,
+            : m
         );
       }
     })();
   }, []);
 
-  const closeTenantDetail = useCallback(
-    () => setModal((m) => ({ ...m, open: false })),
-    [],
-  );
+  const closeTenantDetail = useCallback(() => setModal((m) => ({ ...m, open: false })), []);
 
   const retryTenantDetail = useCallback(() => {
     if (modal.row) openTenantDetail(modal.row);
@@ -786,14 +814,12 @@ export default function DepartedTenantsPage() {
   }, [modal.open, closeTenantDetail]);
 
   /* ---------- render ---------- */
-
   return (
     <div className="space-y-6 text-white">
       <AnalyticsPageHeader
         title="Departed tenants"
         description="Full record of tenants who have left, with reasons, tenure, and rent lost. Data comes directly from Tenant (leftAt) and Tenant (leftReason)."
       />
-
       {!canView ? (
         <AnalyticsUnauthorized detail="This view requires the VIEW_TENANTS permission." />
       ) : (
@@ -803,11 +829,8 @@ export default function DepartedTenantsPage() {
             properties={properties}
             disabled={loading}
             onChange={setDraft}
-            onApply={() =>
-              setFilters({ ...draft, asOf: draft.dateTo ?? dateString(new Date()) })
-            }
+            onApply={() => setFilters({ ...draft, asOf: draft.dateTo ?? dateString(new Date()) })}
           />
-
           {loading ? (
             <AnalyticsLoading />
           ) : error ? (
@@ -819,7 +842,7 @@ export default function DepartedTenantsPage() {
           ) : data ? (
             <>
               {meta?.dataQuality && <DataQualityNotices values={[meta.dataQuality]} />}
-
+              
               {/* Summary KPIs */}
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <KpiCard
@@ -881,12 +904,14 @@ export default function DepartedTenantsPage() {
                   </ChartPanel>
                 </div>
               </div>
-
               <div className="grid gap-6 xl:grid-cols-2">
                 <ChartPanel title="Churn by property" subtitle="Departed tenants per property">
                   <PropertyChurnBars data={data.byProperty} />
                 </ChartPanel>
-                <ChartPanel title="Quick insights" subtitle="Automatically derived from the data above">
+                <ChartPanel
+                  title="Quick insights"
+                  subtitle="Automatically derived from the data above"
+                >
                   <ChurnInsights data={data} />
                 </ChartPanel>
               </div>
@@ -897,7 +922,7 @@ export default function DepartedTenantsPage() {
                   <h2 className="text-lg font-semibold">Departed tenants</h2>
                   <p className="mt-1 text-sm text-slate-400">
                     {data.churnedTenants.length} tenant(s) left in this period. Click “Open”
-                    to review their preserved history.
+                    to review their preserved history or restore them.
                   </p>
                 </div>
                 <div className="overflow-x-auto">
@@ -996,19 +1021,18 @@ export default function DepartedTenantsPage() {
                   </table>
                 </div>
               </section>
-
               {meta && <Freshness generatedAt={meta.generatedAt} definition={meta.definitionsVersion} />}
             </>
           ) : null}
         </>
       )}
-
       <AnimatePresence>
         {modal.open && (
           <TenantDetailModal
             state={modal}
             onClose={closeTenantDetail}
             onRetry={retryTenantDetail}
+            onRestoreSuccess={load}
           />
         )}
       </AnimatePresence>
