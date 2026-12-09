@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import { InterparkDocumentHeader } from './branding.js'
+import { documentHeaderHeight, InterparkDocumentHeader } from './branding.js'
 import { interFamily, stixFamily } from './fonts.js'
 import { money } from './format.js'
 
@@ -87,7 +87,11 @@ export function PdfLetterLegalNotice({ children }: { children: React.ReactNode }
 export function PdfLetterMetadata({ children }: { children: React.ReactNode }) { return <Text style={s.letterMetadata}>{children}</Text> }
 
 export function PdfPageLayout({ children, reference, landscape = false, repeatHeader = false }: { children: React.ReactNode; reference: string; landscape?: boolean; repeatHeader?: boolean }) {
-  return <Page size="A4" orientation={landscape ? 'landscape' : 'portrait'} style={s.page}><InterparkDocumentHeader fixed={repeatHeader} />{children}<PdfFooter reference={reference} /></Page>
+  // Preserve the geometry of the existing repeating report pages. Documents
+  // that previously showed a first-page masthead reserve its space on every page.
+  const pageStyle = repeatHeader ? s.page : [s.page, { paddingTop: pdfTokens.space.pageTop + documentHeaderHeight }]
+  const inset = repeatHeader ? undefined : { top: pdfTokens.space.pageTop, horizontal: pdfTokens.space.pageX }
+  return <Page size="A4" orientation={landscape ? 'landscape' : 'portrait'} style={pageStyle}><InterparkDocumentHeader inset={inset} />{children}<PdfFooter reference={reference} /></Page>
 }
 export function PdfSection({ heading, children, keepTogether = false }: { heading?: string; children: React.ReactNode; keepTogether?: boolean }) { return <View style={s.section} wrap={!keepTogether}>{heading && <Text style={s.sectionTitle}>{heading}</Text>}{children}</View> }
 export function PdfNotes({ children }: { children: React.ReactNode }) { return <PdfSection heading="Notes"><Text style={s.note}>{children}</Text></PdfSection> }

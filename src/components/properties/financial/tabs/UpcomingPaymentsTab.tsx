@@ -29,7 +29,7 @@ interface UpcomingPaymentsTabProps {
   setExpandedPaymentTenant: Dispatch<SetStateAction<string | null>>
   clearUpcomingFilters: () => void
   fetchNextPaymentsData: () => Promise<void>
-  handleExportUpcomingPayments: () => Promise<void>
+  handleExportUpcomingPayments: (visiblePayments: NextPaymentItem[]) => Promise<void>
 }
 
 type PaymentFilter = 'all' | 'overdue' | 'upcoming' | 'overpaid'
@@ -91,7 +91,7 @@ export function UpcomingPaymentsTab({
             title="Upcoming payments"
             description="Track tenant payment schedules, deadlines, and outstanding balances."
             actions={nextPaymentsData?.payments.length ? (
-              <Button onClick={handleExportUpcomingPayments} disabled={exportingUpcomingPayments} loading={exportingUpcomingPayments}>
+              <Button onClick={() => handleExportUpcomingPayments(visiblePayments)} disabled={nextPaymentsLoading || exportingUpcomingPayments} loading={exportingUpcomingPayments}>
                 {!exportingUpcomingPayments && <Download className="size-4" aria-hidden="true" />}
                 {exportingUpcomingPayments ? 'Exporting…' : 'Export to Excel'}
               </Button>

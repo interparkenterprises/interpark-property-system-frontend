@@ -54,20 +54,21 @@ export function writeTitleBlock(
     { label: 'Generated', value: meta.generated, kind: 'date', format: meta.generatedFormat },
     { label: 'Currency', value: meta.currency },
   ]
-  return writeInformation(sheet, row + 1, Math.min(lastColumn, 4), entries.filter(({ value }) => value != null))
+  const metadataColumns = Math.min(lastColumn, 4)
+  const labelColumns = metadataColumns >= 3 && (sheet.getColumn(1).width ?? tokens.width.identifier) < 12 ? 2 : 1
+  return writeInformation(sheet, row + 1, metadataColumns, entries.filter(({ value }) => value != null), labelColumns)
 }
 
-export function writeInformation(sheet: Worksheet, row: number, lastColumn: number, entries: readonly ExcelInfoEntry[]) {
+export function writeInformation(sheet: Worksheet, row: number, lastColumn: number, entries: readonly ExcelInfoEntry[], labelColumns = 1) {
   for (const { label, value, ...presentation } of entries) {
-    const labelCell = sheet.getCell(row, 1)
-    styleCell(labelCell)
+    const labelCell = span(sheet, row, 1, labelColumns)
     labelCell.value = label
     labelCell.font = { ...cellFont, bold: tokens.font.bold }
-    const valueCell = span(sheet, row, 2, lastColumn)
+    const valueCell = span(sheet, row, labelColumns + 1, lastColumn)
     valueCell.value = cellValue(value, presentation.kind ?? 'text')
     styleCell(valueCell, presentation)
-    fitText(sheet, row, 1, 1, label)
-    fitText(sheet, row, 2, lastColumn, value)
+    fitText(sheet, row, 1, labelColumns, label)
+    fitText(sheet, row, labelColumns + 1, lastColumn, value)
     row++
   }
   return row

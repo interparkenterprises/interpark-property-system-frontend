@@ -116,7 +116,7 @@ export function createUpcomingPaymentsWorkbook(
   addReportTable(book, {
     sheetName: 'All Tenant Payments', tableName: 'UpcomingPayments', title: 'Tenant Payment Details', columns, rows,
     freezeColumns: 4, paginateHorizontally: true,
-    totals: { label: 'Filtered Totals', values: totals },
+    totals: { label: 'Exported Totals', values: totals },
   })
 
   const count = (test: (payment: NextPaymentItem['payment']) => boolean) =>
@@ -133,7 +133,7 @@ export function createUpcomingPaymentsWorkbook(
       { label: 'Overpaid', value: count((payment) => payment.status === 'OVERPAID'), kind: 'quantity' },
       { label: 'Due Today', value: count((payment) => payment.daysUntilDue === 0), kind: 'quantity' },
       { label: 'Due Within 7 Days', value: count((payment) => payment.daysUntilDue > 0 && payment.daysUntilDue <= 7), kind: 'quantity' },
-      { label: 'Upcoming (>7 days)', value: count((payment) => payment.daysUntilDue > 7), kind: 'quantity' },
+      { label: 'Next due >7 days (any status)', value: count((payment) => payment.daysUntilDue > 7), kind: 'quantity' },
       { label: 'Total Amount Due', value: totals.totalAmount, kind: 'amount' },
       { label: 'Total Rent Due', value: totals.rentAmount, kind: 'amount' },
       { label: 'Total Service Charge', value: totals.serviceCharge, kind: 'amount' },

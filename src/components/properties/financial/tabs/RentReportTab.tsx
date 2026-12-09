@@ -29,6 +29,9 @@ const rentTrendConfig = {
 interface RentReportTabProps {
   rentReportData: RentReportData | null
   rentReportLoading: boolean
+  exportAvailable: boolean
+  filterNotice?: string
+  filterFailed: boolean
   exportingRentReport: boolean
   rentReportFilters: RentReportFilters
   setRentReportFilters: Dispatch<SetStateAction<RentReportFilters>>
@@ -46,6 +49,9 @@ function paymentAppearance(status: string) {
 export function RentReportTab({
   rentReportData,
   rentReportLoading,
+  exportAvailable,
+  filterNotice,
+  filterFailed,
   exportingRentReport,
   rentReportFilters,
   setRentReportFilters,
@@ -63,7 +69,7 @@ export function RentReportTab({
             title="Rent payment report"
             description="Comprehensive rent collection analysis for this property."
             actions={
-              <Button onClick={handleExportRentReport} disabled={!rentReportData} loading={exportingRentReport}>
+              <Button onClick={handleExportRentReport} disabled={!exportAvailable} loading={exportingRentReport}>
                 {!exportingRentReport && <Download className="h-4 w-4" aria-hidden="true" />}
                 {exportingRentReport ? 'Exporting…' : 'Export to Excel'}
               </Button>
@@ -97,6 +103,8 @@ export function RentReportTab({
             </div>
             <Button onClick={fetchRentReport} disabled={rentReportLoading} loading={rentReportLoading}>Apply filters</Button>
           </div>
+
+          {filterNotice && <p role={filterFailed ? "alert" : "status"} className={filterFailed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{filterNotice}</p>}
 
           {rentReportLoading ? (
             <div className="flex min-h-48 items-center justify-center"><Spinner size="lg" label="Loading rent report…" /></div>

@@ -25,7 +25,7 @@ interface PropertyStatementTabProps {
   exporting: boolean
   setCollectionDateFrom: Dispatch<SetStateAction<string>>
   setCollectionDateTo: Dispatch<SetStateAction<string>>
-  fetchCollectionStatement: () => Promise<void>
+  fetchCollectionStatement: () => Promise<CollectionStatementData | undefined>
   handleOpenExportModal: () => Promise<void>
 }
 
@@ -48,7 +48,7 @@ export function PropertyStatementTab({
         title="Property collection statement"
         description="Comprehensive financial overview with date filtering."
         actions={(
-          <Button onClick={handleOpenExportModal} disabled={exporting || !collectionStatement} loading={exporting}>
+          <Button onClick={handleOpenExportModal} disabled={exporting || collectionStatementLoading || !collectionStatement} loading={exporting}>
             {!exporting && <Download className="size-4" aria-hidden="true" />}
             {exporting ? 'Exporting…' : 'Export to Excel'}
           </Button>

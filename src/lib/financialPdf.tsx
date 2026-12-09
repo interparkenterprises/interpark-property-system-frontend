@@ -3,10 +3,10 @@ import type { FinancialDocumentData } from '@/documents/financial/FinancialDocum
 import { financialDate, financialMoney, financialNumber as paymentReportAmount, pdfMonth } from '@/documents/format'
 import { CommissionInvoiceDocument, OtherIncomeInvoiceDocument } from '@/documents/financial/IncomeInvoiceDocuments'
 import { PaymentReceiptDocument } from '@/documents/financial/PaymentReceiptDocument'
-import { TenantPaymentReportDocument } from '@/documents/financial/TenantPaymentReportDocument'
 import { TenantBillPaymentReportDocument } from '@/documents/financial/TenantBillPaymentReportDocument'
-import { ComprehensiveTenantReportDocument } from '@/documents/financial/ComprehensiveTenantReportDocument'
-import { renderUtilityBillInvoiceBlob } from '@interpark/pdf/browser'
+import { comprehensiveTenantReportData } from '@/documents/financial/comprehensiveTenantReportData'
+import type { TenantPaymentReportData } from '@interpark/pdf'
+import { renderComprehensiveTenantReportBlob, renderTenantPaymentReportBlob, renderUtilityBillInvoiceBlob } from '@interpark/pdf/browser'
 import { DailyOperationsReportDocument } from '@/documents/reports/DailyOperationsReportDocument'
 import { CombinedArrearsReportDocument } from '@/documents/reports/CombinedArrearsReportDocument'
 import type { ArrearsResponse, BillInvoice, CommissionInvoiceResponse, DailyReport, Invoice, ManagerCommission, OtherIncome, OverdueTenantsResponse, PaymentReport, Property, Tenant } from '@/types'
@@ -23,8 +23,8 @@ export async function createPaymentReceiptPdf(data: FinancialDocumentData) {
   return pdf(<PaymentReceiptDocument data={data} />).toBlob()
 }
 
-export async function createTenantPaymentReportPdf(data: FinancialDocumentData) {
-  return pdf(<TenantPaymentReportDocument data={data} />).toBlob()
+export async function createTenantPaymentReportPdf(data: TenantPaymentReportData) {
+  return renderTenantPaymentReportBlob(data)
 }
 
 export async function createTenantBillPaymentReportPdf(data: FinancialDocumentData) {
@@ -32,7 +32,7 @@ export async function createTenantBillPaymentReportPdf(data: FinancialDocumentDa
 }
 
 export async function createComprehensiveTenantReportPdf(tenant: Tenant, invoices: Invoice[], reports: PaymentReport[], bills: BillInvoice[]) {
-  return pdf(<ComprehensiveTenantReportDocument tenant={tenant} invoices={invoices} reports={reports} bills={bills} />).toBlob()
+  return renderComprehensiveTenantReportBlob(comprehensiveTenantReportData(tenant, invoices, reports, bills))
 }
 
 export async function createUtilityBillInvoicePdf(invoice: BillInvoice) {
@@ -62,7 +62,7 @@ const paymentPeriodLabel = (value?: string | null) => pdfMonth(value, 'short')
 
 const paymentPeriodKey = (value?: string | null) => value ? new Date(value).toISOString().slice(0, 7) : ''
 
-export function tenantPaymentReportData(tenant: Tenant, reports: PaymentReport[]): FinancialDocumentData {
+export function tenantPaymentReportData(tenant: Tenant, reports: PaymentReport[]): TenantPaymentReportData {
   const sortedReports = [...reports].sort((left, right) => new Date(right.paymentPeriod).getTime() - new Date(left.paymentPeriod).getTime())
   const latestByPeriod = new Map<string, PaymentReport>()
   sortedReports.forEach((report) => {
@@ -91,9 +91,6 @@ export function tenantPaymentReportData(tenant: Tenant, reports: PaymentReport[]
     summary: [['Total due', totals.totalDue], ['Total paid', totalPaid], ['Arrears', totals.arrears]],
     table: {
       heading: `Payment history · ${sortedReports.length} ${sortedReports.length === 1 ? 'record' : 'records'}`,
-      columns: [
-        { label: 'Period', width: 0.72 }, { label: 'Invoice reference', width: 1.45 }, { label: 'Invoice date', width: 0.85 }, { label: 'Rent', width: 0.68, align: 'right' }, { label: 'Svc charge', width: 0.76, align: 'right' }, { label: 'VAT', width: 0.55, align: 'right' }, { label: 'Total due', width: 0.8, align: 'right' }, { label: 'Paid', width: 0.75, align: 'right' }, { label: 'Date paid', width: 0.82 }, { label: 'Arrears', width: 0.76, align: 'right' }, { label: 'Status', width: 0.68 },
-      ],
       rows: sortedReports.map((report) => {
         const invoice = report.invoices?.[0]
         const settled = report.status === 'PAID' || report.status === 'PREPAID' || report.status === 'CREDIT'

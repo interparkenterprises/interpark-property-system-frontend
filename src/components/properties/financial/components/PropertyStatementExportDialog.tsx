@@ -2,16 +2,14 @@
 
 import { FileSpreadsheet } from 'lucide-react'
 import type { ExportSection } from '@/lib/excelGenerator'
-import type { Property } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getPropertyStatementSectionAvailability } from '../utils/propertyStatementExport'
 
 interface PropertyStatementExportDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  property: Property
+  sectionCounts: ReadonlyMap<string, number>
   sections: ExportSection[]
   allSectionsSelected: boolean
   onToggleAll: () => void
@@ -24,7 +22,7 @@ interface PropertyStatementExportDialogProps {
 export function PropertyStatementExportDialog({
   open,
   onOpenChange,
-  property,
+  sectionCounts,
   sections,
   allSectionsSelected,
   onToggleAll,
@@ -33,7 +31,7 @@ export function PropertyStatementExportDialog({
   onCancel,
   onExport,
 }: PropertyStatementExportDialogProps) {
-  const availableSections = sections.filter((section) => getPropertyStatementSectionAvailability(section.id, property).available)
+  const availableSections = sections.filter((section) => sectionCounts.get(section.id) !== 0)
   const selectedSectionCount = availableSections.filter((section) => section.selected).length
 
   return (
@@ -52,7 +50,8 @@ export function PropertyStatementExportDialog({
 
           <div className="space-y-2">
             {sections.map((section) => {
-              const { available, itemCount } = getPropertyStatementSectionAvailability(section.id, property)
+              const itemCount = sectionCounts.get(section.id)
+              const available = itemCount !== 0
               return (
                 <label
                   key={section.id}
@@ -68,7 +67,7 @@ export function PropertyStatementExportDialog({
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-foreground">{section.label}</span>
                     {!available && <span className="mt-0.5 block text-xs text-muted-foreground">No data available</span>}
-                    {available && itemCount > 0 && <span className="mt-0.5 block text-xs text-muted-foreground">{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>}
+                    {!!itemCount && <span className="mt-0.5 block text-xs text-muted-foreground">{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>}
                   </span>
                 </label>
               )

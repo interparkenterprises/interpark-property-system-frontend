@@ -29,8 +29,12 @@ const billsTrendConfig = {
 interface BillsReportTabProps {
   billsReportData: BillsReportData | null
   billsReportLoading: boolean
+  exportAvailable: boolean
+  filterNotice?: string
+  filterFailed: boolean
   exportingBillsReport: boolean
   billsReportFilters: BillsReportFilters
+  appliedFilters?: BillsReportFilters
   setBillsReportFilters: Dispatch<SetStateAction<BillsReportFilters>>
   fetchBillsReport: () => Promise<void>
   handleExportBillsReport: () => Promise<void>
@@ -39,8 +43,12 @@ interface BillsReportTabProps {
 export function BillsReportTab({
   billsReportData,
   billsReportLoading,
+  exportAvailable,
+  filterNotice,
+  filterFailed,
   exportingBillsReport,
   billsReportFilters,
+  appliedFilters,
   setBillsReportFilters,
   fetchBillsReport,
   handleExportBillsReport,
@@ -53,7 +61,7 @@ export function BillsReportTab({
         title="Bills payment report"
         description="Water and electricity bill collection analysis."
         actions={(
-          <Button onClick={handleExportBillsReport} disabled={!billsReportData} loading={exportingBillsReport}>
+          <Button onClick={handleExportBillsReport} disabled={!exportAvailable} loading={exportingBillsReport}>
             {!exportingBillsReport && <Download className="size-4" aria-hidden="true" />}
             {exportingBillsReport ? 'Exporting…' : 'Export to Excel'}
           </Button>
@@ -110,18 +118,20 @@ export function BillsReportTab({
           </div>
         </div>
         {/* Show active filters */}
-        {(billsReportFilters.billType || billsReportFilters.status) && (
+        {(appliedFilters?.billType || appliedFilters?.status) && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Additional filters:</span>
-            {billsReportFilters.billType && (
-              <Badge variant="info">Type: {billsReportFilters.billType}</Badge>
+            <span className="text-xs font-medium text-muted-foreground">Applied filters:</span>
+            {appliedFilters?.billType && (
+              <Badge variant="info">Type: {appliedFilters?.billType}</Badge>
             )}
-            {billsReportFilters.status && (
-              <StatusBadge status={billsReportFilters.status} />
+            {appliedFilters?.status && (
+              <StatusBadge status={appliedFilters?.status} />
             )}
           </div>
         )}
       </div>
+
+      {filterNotice && <p role={filterFailed ? "alert" : "status"} className={filterFailed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{filterNotice}</p>}
 
       {billsReportLoading ? (
         <div className="flex min-h-48 items-center justify-center"><Spinner size="lg" label="Loading bills report…" /></div>

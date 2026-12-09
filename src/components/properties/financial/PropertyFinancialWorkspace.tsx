@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Building2, LockKeyhole } from 'lucide-react';
@@ -11,8 +11,6 @@ import {
   OverdueTenantsResponse,
   NextPaymentsResponse,
   NextPaymentItem,
-  GetPropertyRentReportParams,
-  GetPropertyBillsReportParams,
   PaymentStatus,
   BillType,
   InvoiceStatus,
@@ -43,10 +41,10 @@ import { RentReportTab } from './tabs/RentReportTab';
 import { BillsReportTab } from './tabs/BillsReportTab';
 import { PropertyStatementExportDialog } from './components/PropertyStatementExportDialog';
 import type {
-  BillsReportData,
+  BillsReportFilters,
   CollectionStatementData,
+  RentReportFilters,
   OverdueTenant,
-  RentReportData,
 } from './types';
 import {
   getPropertyFinancialTotals,
@@ -54,14 +52,42 @@ import {
   groupPropertyIncomeByTenant,
 } from './utils/financialPresentation';
 import { useFinancialTabState } from './hooks/useFinancialTabState';
+import { useAppliedReport } from './hooks/useAppliedReport';
 import {
-  getPropertyStatementSectionAvailability,
-  getSelectedPropertyStatementSectionIds,
-  normalizePropertyStatementSections,
+  getPropertyStatementSectionCounts,
   toggleAllPropertyStatementSections,
 } from './utils/propertyStatementExport';
 
 type TabType = PropertyFinancialTab;
+
+const initialRentFilters: RentReportFilters = { dateFrom: '', dateTo: '', status: '', page: 1, limit: 100 };
+const initialBillsFilters: BillsReportFilters = { ...initialRentFilters, billType: '' };
+
+function reportRequestDates({ dateFrom, dateTo }: RentReportFilters) {
+  const end = dateTo ? new Date(dateTo) : undefined;
+  end?.setHours(23, 59, 59, 999);
+  return { dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined, dateTo: end?.toISOString() };
+}
+
+function loadRentReport(propertyId: string, filters: RentReportFilters) {
+  return paymentsAPI.getPropertyRentPaymentReport(propertyId, {
+    ...reportRequestDates(filters),
+    status: (filters.status || undefined) as PaymentStatus | undefined,
+    page: filters.page,
+    limit: filters.limit,
+  });
+}
+
+function loadBillsReport(propertyId: string, filters: BillsReportFilters) {
+  return paymentsAPI.getPropertyBillsPaymentReport(propertyId, {
+    ...reportRequestDates(filters),
+    status: (filters.status || undefined) as InvoiceStatus | undefined,
+    billType: (filters.billType || undefined) as BillType | undefined,
+    page: filters.page,
+    limit: filters.limit,
+  });
+}
+
 
 // Define proper types for Framer Motion variants
 const containerVariants = {
@@ -94,7 +120,7 @@ export function PropertyFinancialWorkspace() {
   const [overduesLoading, setOverduesLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingCombinedArrears, setExportingCombinedArrears] = useState(false);
-  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportStatement, setExportStatement] = useState<CollectionStatementData | null>(null);
   const [overdueFilter, setOverdueFilter] = useState<string>('all');
   const [overdueCustomDays, setOverdueCustomDays] = useState<number>(30);
   
@@ -115,29 +141,6 @@ export function PropertyFinancialWorkspace() {
   const [nextPaymentsLoading, setNextPaymentsLoading] = useState(false);
   const [expandedPaymentTenant, setExpandedPaymentTenant] = useState<string | null>(null);
 
-  // State for Rent Report
-  const [rentReportData, setRentReportData] = useState<RentReportData | null>(null);
-  const [rentReportLoading, setRentReportLoading] = useState(false);
-  const [rentReportFilters, setRentReportFilters] = useState({
-    dateFrom: '',
-    dateTo: '',
-    status: '',
-    page: 1,
-    limit: 100
-  });
-
-  // State for Bills Report
-  const [billsReportData, setBillsReportData] = useState<BillsReportData | null>(null);
-  const [billsReportLoading, setBillsReportLoading] = useState(false);
-  const [billsReportFilters, setBillsReportFilters] = useState({
-    dateFrom: '',
-    dateTo: '',
-    billType: '',
-    status: '',
-    page: 1,
-    limit: 100
-  });
-
   // Export loading states
   const [exportingRentReport, setExportingRentReport] = useState(false);
   const [exportingBillsReport, setExportingBillsReport] = useState(false);
@@ -148,6 +151,7 @@ export function PropertyFinancialWorkspace() {
   // State for Collection Statement
   const [collectionStatement, setCollectionStatement] = useState<CollectionStatementData | null>(null);
   const [collectionStatementLoading, setCollectionStatementLoading] = useState(false);
+  const collectionRequest = useRef(0);
   const [collectionDateFrom, setCollectionDateFrom] = useState<string>(() => {
     const now = new Date();
     const threeMonthsAgo = new Date(now);
@@ -209,11 +213,15 @@ export function PropertyFinancialWorkspace() {
   }, [isAdmin, isManager, hasPermission]);
 
   const { activeTab, selectTab: handleFinancialTabChange } = useFinancialTabState(accessibleTabs);
+  const rentReport = useAppliedReport(propertyId, activeTab === 'rentReport', initialRentFilters, loadRentReport);
+  const billsReport = useAppliedReport(propertyId, activeTab === 'billsReport', initialBillsFilters, loadBillsReport);
+
 
   // Fetch Collection Statement
   const fetchCollectionStatement = async () => {
     if (!propertyId) return;
     
+    const request = ++collectionRequest.current;
     setCollectionStatementLoading(true);
     try {
       const params: { startDate?: string; endDate?: string } = {};
@@ -221,12 +229,14 @@ export function PropertyFinancialWorkspace() {
       if (collectionDateTo) params.endDate = collectionDateTo;
       
       const response = await propertiesAPI.getCollectionStatement(propertyId, params);
+      if (request !== collectionRequest.current) return;
       setCollectionStatement(response.data);
+      return response.data;
     } catch (error) {
       console.error('Error fetching collection statement:', error);
-      setCollectionStatement(null);
+      if (request === collectionRequest.current) setCollectionStatement(null);
     } finally {
-      setCollectionStatementLoading(false);
+      if (request === collectionRequest.current) setCollectionStatementLoading(false);
     }
   };
 
@@ -292,75 +302,9 @@ export function PropertyFinancialWorkspace() {
     }
   };
 
-  // Update the fetchRentReport function
-  const fetchRentReport = async () => {
-    setRentReportLoading(true);
-    try {
-      const params: GetPropertyRentReportParams = {};
-      // Make sure dates are properly formatted
-      if (rentReportFilters.dateFrom) {
-        const fromDate = new Date(rentReportFilters.dateFrom);
-        params.dateFrom = fromDate.toISOString();
-      }
-      if (rentReportFilters.dateTo) {
-        const toDate = new Date(rentReportFilters.dateTo);
-        // Set to end of day
-        toDate.setHours(23, 59, 59, 999);
-        params.dateTo = toDate.toISOString();
-      }
-      if (rentReportFilters.status) params.status = rentReportFilters.status as PaymentStatus;
-      if (rentReportFilters.page) params.page = rentReportFilters.page;
-      if (rentReportFilters.limit) params.limit = rentReportFilters.limit;
-      
-      const response = await paymentsAPI.getPropertyRentPaymentReport(propertyId, params);
-      setRentReportData(response.data);
-    } catch (error) {
-      console.error('Error fetching rent report:', error);
-      toast.error(error instanceof Error ? error.message : 'Unable to load the rent report. Please try again.');
-    } finally {
-      setRentReportLoading(false);
-    }
-  };
-
-  // Fetch Bills Report
-  const fetchBillsReport = async () => {
-    setBillsReportLoading(true);
-    try {
-      const params: GetPropertyBillsReportParams = {};
-      
-      // =============================================
-      // FIX: Ensure proper date formatting
-      // =============================================
-      if (billsReportFilters.dateFrom) {
-        const fromDate = new Date(billsReportFilters.dateFrom);
-        params.dateFrom = fromDate.toISOString();
-      }
-      if (billsReportFilters.dateTo) {
-        const toDate = new Date(billsReportFilters.dateTo);
-        // Set to end of day for inclusive range
-        toDate.setHours(23, 59, 59, 999);
-        params.dateTo = toDate.toISOString();
-      }
-      if (billsReportFilters.billType) params.billType = billsReportFilters.billType as BillType;
-      if (billsReportFilters.status) params.status = billsReportFilters.status as InvoiceStatus;
-      if (billsReportFilters.page) params.page = billsReportFilters.page;
-      if (billsReportFilters.limit) params.limit = billsReportFilters.limit;
-      
-      const response = await paymentsAPI.getPropertyBillsPaymentReport(propertyId, params);
-      setBillsReportData(response.data);
-    } catch (error) {
-      console.error('Error fetching bills report:', error);
-      toast.error(error instanceof Error ? error.message : 'Unable to load the bills report. Please try again.');
-    } finally {
-      setBillsReportLoading(false);
-    }
-  };
-
   const handleExportRentReport = async () => {
-    if (!rentReportData) {
-      toast.error('No data available for export.');
-      return;
-    }
+    const snapshot = rentReport.exportSnapshot;
+    if (!snapshot) return;
     
     setExportingRentReport(true);
     try {
@@ -368,9 +312,9 @@ export function PropertyFinancialWorkspace() {
       
       // Ensure we have the correct data structure
       const reportData = {
-        ...rentReportData,
+        ...snapshot.data,
         // Make sure property info is properly structured
-        property: rentReportData.property || {
+        property: snapshot.data.property || {
           id: propertyId,
           name: property?.name || 'Unknown Property',
           address: property?.address || ''
@@ -378,9 +322,9 @@ export function PropertyFinancialWorkspace() {
       };
       
       await exportRentReportToExcel(reportData, {
-        periodFrom: rentReportFilters.dateFrom,
-        periodTo: rentReportFilters.dateTo,
-        status: rentReportFilters.status
+        periodFrom: snapshot.filters.dateFrom,
+        periodTo: snapshot.filters.dateTo,
+        status: snapshot.filters.status
       });
       
       toast.success('Rent report export initiated.');
@@ -394,19 +338,17 @@ export function PropertyFinancialWorkspace() {
 
 
   const handleExportBillsReport = async () => {
-    if (!billsReportData) {
-      toast.error('No data available for export.');
-      return;
-    }
+    const snapshot = billsReport.exportSnapshot;
+    if (!snapshot) return;
     
     setExportingBillsReport(true);
     try {
       const { exportBillsReportToExcel } = await import('@/documents/excel/reports/bills');
-      await exportBillsReportToExcel(billsReportData, {
-        periodFrom: billsReportFilters.dateFrom,
-        periodTo: billsReportFilters.dateTo,
-        billType: billsReportFilters.billType,
-        status: billsReportFilters.status
+      await exportBillsReportToExcel(snapshot.data, {
+        periodFrom: snapshot.filters.dateFrom,
+        periodTo: snapshot.filters.dateTo,
+        billType: snapshot.filters.billType,
+        status: snapshot.filters.status
       });
       
       toast.success('Bills report export initiated.');
@@ -417,7 +359,7 @@ export function PropertyFinancialWorkspace() {
       setExportingBillsReport(false);
     }
   };
-  const handleExportUpcomingPayments = async () => {
+  const handleExportUpcomingPayments = async (visiblePayments: NextPaymentItem[]) => {
     if (!nextPaymentsData || !property) {
       toast.error('No data available for export.');
       return;
@@ -434,7 +376,7 @@ export function PropertyFinancialWorkspace() {
           dateFrom: upcomingDateFrom || undefined,
           dateTo: upcomingDateTo || undefined,
         },
-        filteredPayments
+        visiblePayments
       );
 
       toast.success('Upcoming payments report export initiated.');
@@ -473,15 +415,6 @@ export function PropertyFinancialWorkspace() {
       void Promise.resolve().then(fetchNextPaymentsData);
     }
   }, [activeTab, propertyId]);
-
-  useEffect(() => {
-    if (activeTab === 'rentReport' && !rentReportData) {
-      void Promise.resolve().then(fetchRentReport);
-    }
-    if (activeTab === 'billsReport' && !billsReportData) {
-      void Promise.resolve().then(fetchBillsReport);
-    }
-  }, [activeTab]);
 
   // Check if user can access this property
   useEffect(() => {
@@ -571,49 +504,32 @@ export function PropertyFinancialWorkspace() {
     });
   }, [overdueData?.tenants, overdueFilter, overdueCustomDays]);
 
-  // Toggle individual section
+  const sectionCounts = property && exportStatement
+    ? getPropertyStatementSectionCounts(property, exportStatement)
+    : new Map<string, number>();
+  const availableExportSections = exportSections.filter((section) => sectionCounts.get(section.id) !== 0);
+  const selectedExportSections = availableExportSections.filter((section) => section.selected);
+  const allSectionsSelected = availableExportSections.length > 0
+    && selectedExportSections.length === availableExportSections.length;
+
   const toggleSection = (sectionId: string) => {
-    if (!property || !getPropertyStatementSectionAvailability(sectionId, property).available) return;
-    setExportSections((prev) =>
-      prev.map((section) =>
-        section.id === sectionId ? { ...section, selected: !section.selected } : section
-      )
-    );
+    if (sectionCounts.get(sectionId) === 0) return;
+    setExportSections((current) => current.map((section) => (
+      section.id === sectionId ? { ...section, selected: !section.selected } : section
+    )));
   };
 
-  // Toggle all sections
   const toggleAllSections = () => {
-    if (!property) return;
-    setExportSections((current) => toggleAllPropertyStatementSections(current, property));
+    setExportSections((current) => toggleAllPropertyStatementSections(current, sectionCounts));
   };
 
-  // Check if all sections are selected
-  const availableExportSections = property
-    ? exportSections.filter((section) => getPropertyStatementSectionAvailability(section.id, property).available)
-    : [];
-  const allSectionsSelected = availableExportSections.length > 0 && availableExportSections.every((section) => section.selected);
-
-  // Get selected sections
-  const getSelectedSections = () => {
-    if (!property) return [];
-    return getSelectedPropertyStatementSectionIds(exportSections, property);
-  };
-
-  // Open export modal
   const handleOpenExportModal = async () => {
-    // Ensure we have fresh data
-    if (!collectionStatement || collectionDateFrom || collectionDateTo) {
-      await fetchCollectionStatement();
+    const statement = await fetchCollectionStatement();
+    if (!statement) {
+      toast.error('Unable to load the collection statement for export. Please try again.');
+      return;
     }
-    if (property) {
-      setExportSections((current) => normalizePropertyStatementSections(current, property));
-    }
-    setShowExportModal(true);
-  };
-
-  // Close export modal
-  const handleCloseExportModal = () => {
-    setShowExportModal(false);
+    setExportStatement(statement);
   };
 
   // Combined Arrears & Overdues Export Handler
@@ -654,9 +570,9 @@ export function PropertyFinancialWorkspace() {
   };
 
   const exportToExcel = async () => {
-    if (!property) return;
+    if (!property || !exportStatement || exportStatement.property.id !== property.id) return;
 
-    const selectedSections = getSelectedSections();
+    const selectedSections = selectedExportSections.map((section) => section.id);
 
     if (selectedSections.length === 0) {
       toast.error('Select at least one section to export.');
@@ -670,10 +586,10 @@ export function PropertyFinancialWorkspace() {
         property,
         selectedSections,
         totals,
-        collectionStatement
+        exportStatement
       );
 
-      setShowExportModal(false);
+      setExportStatement(null);
       toast.success('Collection statement export initiated.');
     } catch (error) {
       console.error('Error exporting to Excel:', error);
@@ -731,15 +647,15 @@ export function PropertyFinancialWorkspace() {
       className="min-w-0 space-y-6"
     >
       <PropertyStatementExportDialog
-        open={showExportModal}
-        onOpenChange={setShowExportModal}
-        property={property}
+        open={exportStatement?.property.id === property.id}
+        onOpenChange={(open) => { if (!open) setExportStatement(null) }}
+        sectionCounts={sectionCounts}
         sections={exportSections}
         allSectionsSelected={allSectionsSelected}
         onToggleAll={toggleAllSections}
         onToggleSection={toggleSection}
         exporting={exporting}
-        onCancel={handleCloseExportModal}
+        onCancel={() => setExportStatement(null)}
         onExport={exportToExcel}
       />
 
@@ -830,24 +746,31 @@ export function PropertyFinancialWorkspace() {
 
         {activeTab === 'rentReport' && (
           <RentReportTab
-            rentReportData={rentReportData}
-            rentReportLoading={rentReportLoading}
+            rentReportData={rentReport.snapshot?.data ?? null}
+            rentReportLoading={rentReport.loading}
+            exportAvailable={!!rentReport.exportSnapshot}
+            filterNotice={rentReport.notice}
+            filterFailed={rentReport.failed}
             exportingRentReport={exportingRentReport}
-            rentReportFilters={rentReportFilters}
-            setRentReportFilters={setRentReportFilters}
-            fetchRentReport={fetchRentReport}
+            rentReportFilters={rentReport.filters}
+            setRentReportFilters={rentReport.setFilters}
+            fetchRentReport={rentReport.apply}
             handleExportRentReport={handleExportRentReport}
           />
         )}
 
         {activeTab === 'billsReport' && (
           <BillsReportTab
-            billsReportData={billsReportData}
-            billsReportLoading={billsReportLoading}
+            billsReportData={billsReport.snapshot?.data ?? null}
+            billsReportLoading={billsReport.loading}
+            exportAvailable={!!billsReport.exportSnapshot}
+            filterNotice={billsReport.notice}
+            filterFailed={billsReport.failed}
             exportingBillsReport={exportingBillsReport}
-            billsReportFilters={billsReportFilters}
-            setBillsReportFilters={setBillsReportFilters}
-            fetchBillsReport={fetchBillsReport}
+            appliedFilters={billsReport.snapshot?.filters}
+            billsReportFilters={billsReport.filters}
+            setBillsReportFilters={billsReport.setFilters}
+            fetchBillsReport={billsReport.apply}
             handleExportBillsReport={handleExportBillsReport}
           />
         )}

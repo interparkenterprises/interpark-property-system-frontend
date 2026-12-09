@@ -112,6 +112,15 @@ function commissionRow(record: ManagerCommission, property: Property) {
   }
 }
 
+export function getPropertyStatementRecords(property: Property, statement?: PropertyCollectionStatement | null) {
+  return {
+    unitsAndTenants: statement?.unitSummaries ?? property.units ?? [],
+    incomeRecords: statement?.rawData?.incomes ?? property.incomes ?? [],
+    commissionRecords: statement?.rawData?.commissions ?? property.commissions ?? [],
+    serviceProviders: statement?.serviceProviders ?? property.serviceProviders ?? [],
+  }
+}
+
 export function createPropertyCollectionWorkbook(
   property: Property,
   selectedSectionIds: readonly string[],
@@ -120,6 +129,7 @@ export function createPropertyCollectionWorkbook(
   generated = new Date(),
 ) {
   const selected = new Set(selectedSectionIds)
+  const records = getPropertyStatementRecords(property, statement)
   const hasUnits = selected.has('unitsAndTenants')
   const lastColumn = Math.max(
     4,
@@ -180,7 +190,7 @@ export function createPropertyCollectionWorkbook(
   }
 
   if (hasUnits) {
-    const units = statement?.unitSummaries?.length ? statement.unitSummaries : property.units ?? []
+    const units = records.unitsAndTenants
     const table = writeExcelTable(sheet, {
       name: 'StatementUnits',
       row: writeGap(sheet, row),
@@ -199,7 +209,7 @@ export function createPropertyCollectionWorkbook(
   }
 
   if (selected.has('incomeRecords')) {
-    const incomes = statement?.rawData?.incomes ?? property.incomes ?? []
+    const incomes = records.incomeRecords
     const rows = incomes.map((income) => ({
       tenant: income.tenantId
         ? property.units?.find((unit) => unit.tenant?.id === income.tenantId)?.tenant?.fullName || 'Unknown'
@@ -220,7 +230,7 @@ export function createPropertyCollectionWorkbook(
   }
 
   if (selected.has('commissionRecords')) {
-    const commissions = statement?.rawData?.commissions ?? property.commissions ?? []
+    const commissions = records.commissionRecords
     let total = 0
     let pending = 0
     let paid = 0
@@ -247,7 +257,7 @@ export function createPropertyCollectionWorkbook(
   }
 
   if (selected.has('serviceProviders')) {
-    const providers = statement?.serviceProviders ?? property.serviceProviders ?? []
+    const providers = records.serviceProviders
     const rows = providers.map((provider) => ({
       name: provider.name || 'N/A',
       contact: provider.contact || '-',
