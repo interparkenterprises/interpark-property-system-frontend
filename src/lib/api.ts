@@ -2147,54 +2147,26 @@ export const commissionsAPI = {
     }
   },
 
-  getCommissionInvoiceForDownload: async (commissionId: string): Promise<CommissionInvoiceResponse['data']> => {
-    try {
-      const { data } = await api.get<CommissionInvoiceResponse>(
-        `/commissions/${commissionId}/commission-invoice/download`,
-        { params: { format: 'json' } }
-      );
-      if (!data?.success || !data.data?.invoice || !data.data.commission) {
-        throw new Error('The server did not return the saved commission invoice details.');
-      }
-      return data.data;
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        throw new Error(error.response?.data?.message || 'Failed to load the saved commission invoice.');
-      }
-      throw error;
-    }
-  },
-
-  // Download the original stored commission invoice PDF.
+  // Retrieve the authorized official PDF already stored by the server.
   downloadCommissionInvoice: async (commissionId: string): Promise<Blob> => {
     try {
-      const response = await api.get(
-        `/commissions/${commissionId}/commission-invoice/download`, // Using commissionId
-        {
-          responseType: 'blob',
-        }
-      );
-      return response.data;
-    } catch (error: any) {
-      console.error('Failed to download commission invoice:', error);
-      
-      // Special handling for blob error responses
-      if (error.response && error.response.data instanceof Blob) {
-        try {
-          const errorText = await error.response.data.text();
-          const errorData = JSON.parse(errorText);
-          throw new Error(errorData.message || 'Failed to download commission invoice');
-        } catch {
-          throw new Error('Failed to download commission invoice');
-        }
+      const { data: pdf } = await api.get<Blob>(`/commissions/${commissionId}/commission-invoice/download`, {
+        responseType: 'blob',
+      });
+      if (pdf.type.split(';')[0] !== 'application/pdf' || await pdf.slice(0, 5).text() !== '%PDF-') {
+        throw new Error('The server did not return the stored commission invoice PDF.');
       }
-      
-      // For non-blob errors
-      const message =
-        error?.response?.data?.message ||
-        error?.message ||
-        'Failed to download commission invoice';
-      throw new Error(message);
+      return pdf;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+
+      const body: unknown = error.response?.data;
+      const errorData = body instanceof Blob && body.type.includes('json')
+        ? await body.text().then((text) => JSON.parse(text)).catch(() => undefined)
+        : undefined;
+      throw new ApiError(errorData?.message || 'Failed to download the commission invoice PDF.', {
+        statusCode: error.response?.status,
+      });
     }
   },
 };
@@ -3608,24 +3580,25 @@ export const demandLettersAPI = {
     }
   },
 
-  // Update the downloadPDF function in lib/api.ts
   downloadPDF: async (id: string): Promise<Blob> => {
     try {
-      const response = await api.get(`/demand-letters/${id}/download`, {
-        responseType: 'blob', // Important: Tell axios to expect binary data
-      });
-      
-      // Return the blob directly
-      return response.data;
-    } catch (error: any) {
-      console.error('Failed to download demand letter PDF:', error);
-      
-      const errorData = error?.response?.data;
-      const message = errorData?.message || error?.message || 'Failed to download demand letter PDF';
-      
-      throw new ApiError(message, {
-        statusCode: error?.response?.status,
-        ...errorData
+      const response = await api.get<Blob>(`/demand-letters/${id}/download`, { responseType: 'blob' });
+      const pdf = response.data;
+
+      if (pdf.type.split(';')[0] !== 'application/pdf' || await pdf.slice(0, 5).text() !== '%PDF-') {
+        throw new Error('The server did not return the official PDF. Contact support to retrieve this demand letter.');
+      }
+
+      return pdf;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+
+      const body: unknown = error.response?.data;
+      const errorData = body instanceof Blob && body.type.includes('json')
+        ? await body.text().then((text) => JSON.parse(text)).catch(() => undefined)
+        : undefined;
+      throw new ApiError(errorData?.message || 'Failed to download demand letter PDF', {
+        statusCode: error.response?.status,
       });
     }
   },

@@ -16,7 +16,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { commissionsAPI } from '@/lib/api'
-import { createCommissionInvoicePdf } from '@/lib/financialPdf'
 import { commissionInvoiceFilename } from '@/lib/financialFilename'
 import { downloadBlob } from '@/lib/documentDownload'
 import type { CommissionStats, CommissionStatus, GenerateCommissionInvoiceRequest, ManagerCommission } from '@/types'
@@ -120,8 +119,7 @@ export default function MyIncomePage() {
   const downloadInvoice = async (commission: ManagerCommission) => {
     setDownloadingInvoice(commission.id)
     try {
-      const saved = await commissionsAPI.getCommissionInvoiceForDownload(commission.id)
-      const blob = await createCommissionInvoicePdf(saved, saved.commission)
+      const blob = await commissionsAPI.downloadCommissionInvoice(commission.id)
       downloadBlob(blob, commissionInvoiceFilename(commission))
       toast.success('Commission invoice download initiated.')
     } catch (downloadError) { toast.error(downloadError instanceof Error ? downloadError.message : 'Unable to download the commission invoice. Please try again.') }
