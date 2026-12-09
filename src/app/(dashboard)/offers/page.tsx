@@ -1,12 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FilePlus2, FileText, RefreshCw, Search, ShieldX, Trash2 } from 'lucide-react'
+import { Download, FilePlus2, FileText, RefreshCw, Search, ShieldX, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { OfferLetter, OfferStatus } from '@/types'
 import { offerLettersAPI } from '@/lib/api'
 import OfferLetterForm from '@/components/forms/OfferLetterForm'
-import { HeadTermsWizard } from '@/components/offers/HeadTermsWizard'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { useAuth } from '@/context/AuthContext'
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider'
@@ -71,7 +70,8 @@ export default function OffersPage() {
   const [showForm, setShowForm] = useState(false)
   const [filterStatus, setFilterStatus] = useState<OfferStatus | 'ALL'>('ALL')
   const [searchTerm, setSearchTerm] = useState('')
-  const [headTermsOffer, setHeadTermsOffer] = useState<OfferLetter | null>(null)
+  const [generatingPdf, setGeneratingPdf] = useState<string | null>(null)
+  const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null)
   const [deletingOffer, setDeletingOffer] = useState<string | null>(null)
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null)
   const [offerPendingDelete, setOfferPendingDelete] = useState<OfferLetter | null>(null)
@@ -111,6 +111,41 @@ export default function OffersPage() {
       || offer.property?.name?.toLowerCase().includes(normalizedSearch)
     return matchesStatus && matchesSearch
   }), [filterStatus, offers, searchTerm])
+
+  const handleGeneratePDF = async (offerId: string) => {
+    setGeneratingPdf(offerId)
+    try {
+      await offerLettersAPI.generatePDF(offerId)
+      await fetchOffers()
+      toast.success('Offer letter PDF generated successfully.')
+    } catch (operationError) {
+      console.error('Failed to generate PDF:', operationError)
+      toast.error(operationError instanceof Error ? operationError.message : 'Unable to generate the offer letter PDF. Please try again.')
+    } finally {
+      setGeneratingPdf(null)
+    }
+  }
+
+  const handleDownloadPDF = async (offerId: string, offerNumber: string) => {
+    setDownloadingPdf(offerId)
+    try {
+      const blob = await offerLettersAPI.downloadPDF(offerId)
+      const url = window.URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `Offer-Letter-${offerNumber}.pdf`
+      document.body.appendChild(anchor)
+      anchor.click()
+      document.body.removeChild(anchor)
+      window.URL.revokeObjectURL(url)
+      toast.success('Offer letter download initiated.')
+    } catch (operationError) {
+      console.error('Failed to download PDF:', operationError)
+      toast.error(operationError instanceof Error ? operationError.message : 'Unable to download the offer letter PDF. Please try again.')
+    } finally {
+      setDownloadingPdf(null)
+    }
+  }
 
   const handleStatusChange = async (offerId: string, status: OfferStatus) => {
     if (!canEditOffer) return
@@ -219,13 +254,7 @@ export default function OffersPage() {
                 {isAdmin && <TableCell className="max-w-48 truncate text-muted-foreground">{offer.createdById || 'Unknown'}</TableCell>}
                 <TableCell>
                   <div className="flex min-w-max items-center gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => {
-                      if (offer.letterType !== 'COMMERCIAL') {
-                        toast.error('The approved Residential Tenancy Agreement template is not available in this checkout. A residential offer cannot use the Commercial Head Terms template.')
-                        return
-                      }
-                      setHeadTermsOffer(offer)
-                    }}><FileText className="h-3.5 w-3.5" aria-hidden="true" />Create document</Button>
+                    {!offer.documentUrl ? <Button variant="ghost" size="sm" loading={generatingPdf === offer.id} onClick={() => void handleGeneratePDF(offer.id)}><FileText className="h-3.5 w-3.5" aria-hidden="true" />Generate PDF</Button> : <Button variant="ghost" size="sm" loading={downloadingPdf === offer.id} onClick={() => void handleDownloadPDF(offer.id, offer.offerNumber)}><Download className="h-3.5 w-3.5" aria-hidden="true" />Download</Button>}
                     <PermissionGuard module="offers" action="delete"><Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" loading={deletingOffer === offer.id} onClick={() => setOfferPendingDelete(offer)}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Delete</Button></PermissionGuard>
                   </div>
                 </TableCell>
@@ -238,7 +267,6 @@ export default function OffersPage() {
       <Dialog open={Boolean(offerPendingDelete)} onOpenChange={(open) => { if (!open && !deletingOffer) setOfferPendingDelete(null) }}>
         <DialogContent><DialogHeader><DialogTitle>Delete offer letter?</DialogTitle><DialogDescription>This permanently deletes {offerPendingDelete?.offerNumber || 'this offer letter'}. This action cannot be undone.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setOfferPendingDelete(null)} disabled={Boolean(deletingOffer)}>Cancel</Button><Button variant="destructive" loading={Boolean(deletingOffer)} onClick={() => void handleDelete()}>{deletingOffer ? 'Deleting...' : 'Delete offer'}</Button></DialogFooter></DialogContent>
       </Dialog>
-      {headTermsOffer && <HeadTermsWizard offer={headTermsOffer} open={Boolean(headTermsOffer)} onOpenChange={(open) => { if (!open) setHeadTermsOffer(null) }} />}
     </div>
   )
 }
