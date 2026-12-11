@@ -1,12 +1,13 @@
 import { pdf } from '@react-pdf/renderer'
 import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures'
 import type { FinancialDocumentData } from '@/documents/financial/FinancialDocument'
-import { financialDate, financialMoney, financialNumber as paymentReportAmount, pdfMonth } from '@/documents/format'
+import { financialDate, financialMoney, financialNumber as paymentReportAmount } from '@/documents/format'
 import { CommissionInvoiceDocument, OtherIncomeInvoiceDocument } from '@/documents/financial/IncomeInvoiceDocuments'
 import { PaymentReceiptDocument } from '@/documents/financial/PaymentReceiptDocument'
 import { TenantBillPaymentReportDocument } from '@/documents/financial/TenantBillPaymentReportDocument'
 import { comprehensiveTenantReportData } from '@/documents/financial/comprehensiveTenantReportData'
 import type { TenantPaymentReportData } from '@interpark/pdf'
+import type { PreparedTenantPaymentReport } from '@/lib/preparedTenantPaymentReport'
 import { renderComprehensiveTenantReportBlob, renderTenantPaymentReportBlob, renderUtilityBillInvoiceBlob } from '@interpark/pdf/browser'
 import { DailyOperationsReportDocument } from '@/documents/reports/DailyOperationsReportDocument'
 import { CombinedArrearsReportDocument } from '@/documents/reports/CombinedArrearsReportDocument'
@@ -60,47 +61,26 @@ export function paymentReceiptData(report: PaymentReport, tenant?: Tenant | null
   }
 }
 
-const paymentPeriodLabel = (value?: string | null) => pdfMonth(value, 'short')
-
-const paymentPeriodKey = (value?: string | null) => value ? new Date(value).toISOString().slice(0, 7) : ''
-
-export function tenantPaymentReportData(tenant: Tenant, reports: PaymentReport[]): TenantPaymentReportData {
-  const sortedReports = [...reports].sort((left, right) => new Date(right.paymentPeriod).getTime() - new Date(left.paymentPeriod).getTime())
-  const latestByPeriod = new Map<string, PaymentReport>()
-  sortedReports.forEach((report) => {
-    const key = paymentPeriodKey(report.paymentPeriod) || report.id
-    const current = latestByPeriod.get(key)
-    if (!current || new Date(report.updatedAt || report.createdAt).getTime() > new Date(current.updatedAt || current.createdAt).getTime()) latestByPeriod.set(key, report)
-  })
-  const summaryReports = [...latestByPeriod.values()]
-  const totals = summaryReports.reduce((summary, report) => {
-    const arrears = report.status === 'PREPAID' || report.status === 'CREDIT' ? 0 : Math.max(0, Number(report.arrears || 0))
-    summary.rent += Number(report.rent || 0)
-    summary.serviceCharge += Number(report.serviceCharge || 0)
-    summary.vat += Number(report.vat || 0)
-    summary.totalDue += Number(report.totalDue || 0)
-    summary.arrears += arrears
-    return summary
-  }, { rent: 0, serviceCharge: 0, vat: 0, totalDue: 0, arrears: 0 })
-  const totalPaid = Math.max(0, totals.totalDue - totals.arrears)
-
+export function tenantPaymentReportData(report: PreparedTenantPaymentReport): TenantPaymentReportData {
+  const { tenant, property, totals, rows } = report
+  const generated = financialDate(report.generatedAt)
   return {
     title: 'Tenant payment report',
-    subtitle: `Summary · Generated ${financialDate(new Date().toISOString())} · Amounts in KES`,
+    subtitle: `Summary · Generated ${generated} · Amounts in KES`,
     landscape: true,
-    recipient: [tenant.fullName, tenant.unit?.property?.name || '—', `Unit ${tenant.unit?.unitNo || '—'}`, `Contact: ${tenant.contact || '—'}`],
-    metadata: [['Monthly rent', financialMoney(tenant.rent)], ['KRA PIN', tenant.KRAPin || '—'], ['Generated', financialDate(new Date().toISOString())]],
-    summary: [['Total due', totals.totalDue], ['Total paid', totalPaid], ['Arrears', totals.arrears]],
+    recipient: [tenant.fullName || '—', property.name || '—', `Unit ${tenant.unitNumber || '—'}`, `Contact: ${tenant.contact || '—'}`],
+    metadata: [['Monthly rent', financialMoney(tenant.rent)], ['KRA PIN', tenant.kraPin || '—'], ['Generated', generated]],
+    summary: [['Total due', totals.totalDue], ['Total paid', totals.amountPaid], ['Arrears', totals.arrears]],
     table: {
-      heading: `Payment history · ${sortedReports.length} ${sortedReports.length === 1 ? 'record' : 'records'}`,
-      rows: sortedReports.map((report) => {
-        const invoice = report.invoices?.[0]
-        const settled = report.status === 'PAID' || report.status === 'PREPAID' || report.status === 'CREDIT'
-        const paid = settled ? report.totalDue : report.amountPaid
-        const arrears = report.status === 'PREPAID' || report.status === 'CREDIT' ? 0 : report.arrears
-        return [paymentPeriodLabel(report.paymentPeriod), invoice?.invoiceNumber || '—', financialDate(invoice?.issueDate), paymentReportAmount(report.rent), report.serviceCharge ? paymentReportAmount(report.serviceCharge) : '—', report.vat ? paymentReportAmount(report.vat) : '—', paymentReportAmount(report.totalDue), paymentReportAmount(paid), financialDate(report.datePaid), paymentReportAmount(arrears), report.status]
-      }),
-      footerRow: ['Totals', '', '', paymentReportAmount(totals.rent), paymentReportAmount(totals.serviceCharge), paymentReportAmount(totals.vat), paymentReportAmount(totals.totalDue), paymentReportAmount(totalPaid), '', paymentReportAmount(totals.arrears), ''],
+      heading: `Payment history · ${rows.length} ${rows.length === 1 ? 'record' : 'records'}`,
+      rows: rows.map(row => [
+        row.periodLabel, row.invoiceReference ?? '—', financialDate(row.invoiceDate),
+        paymentReportAmount(row.rent), row.serviceCharge === null ? '—' : paymentReportAmount(row.serviceCharge),
+        row.vat === null ? '—' : paymentReportAmount(row.vat), paymentReportAmount(row.totalDue),
+        paymentReportAmount(row.displayPaid), financialDate(row.datePaid), paymentReportAmount(row.arrears),
+        row.status ?? '—',
+      ]),
+      footerRow: ['Totals', '', '', paymentReportAmount(totals.rent), paymentReportAmount(totals.serviceCharge), paymentReportAmount(totals.vat), paymentReportAmount(totals.totalDue), paymentReportAmount(totals.amountPaid), '', paymentReportAmount(totals.arrears), ''],
     },
   }
 }

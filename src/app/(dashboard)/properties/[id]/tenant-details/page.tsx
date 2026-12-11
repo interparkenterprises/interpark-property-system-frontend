@@ -685,7 +685,16 @@ export default function TenantDetailPage() {
       if (reportTenant?.id !== tenantId) throw new Error('The server could not verify the selected tenant.')
       const records = await loadTenantReportRecords(tenantId, selection)
       const reports = {
-        payment: { name: 'TenantPaymentReport', render: () => createTenantPaymentReportPdf(tenantPaymentReportData(reportTenant, records.payments)) },
+        payment: {
+          name: 'TenantPaymentReport',
+          render: () => {
+            const prepared = records.paymentReport
+            if (!prepared || prepared.property.id !== (reportTenant.unit?.propertyId ?? reportTenant.unit?.property?.id)) {
+              throw new Error('The server could not verify the property for this payment report.')
+            }
+            return createTenantPaymentReportPdf(tenantPaymentReportData(prepared))
+          },
+        },
         bill: { name: 'TenantBillPaymentReport', render: () => createTenantBillPaymentReportPdf(tenantBillReportData(reportTenant, records.bills)) },
         comprehensive: { name: 'ComprehensiveTenantPaymentReport', render: () => createComprehensiveTenantReportPdf(reportTenant, records.invoices, records.payments, records.bills) },
       }

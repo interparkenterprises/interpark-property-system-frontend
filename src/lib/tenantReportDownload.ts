@@ -1,4 +1,5 @@
-import { billInvoicesAPI, invoicesAPI, paymentsAPI } from '@/lib/api'
+import { billInvoicesAPI, invoicesAPI, paymentsAPI, tenantReportsAPI } from '@/lib/api'
+import { readPreparedTenantPaymentReport } from '@/lib/preparedTenantPaymentReport'
 import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures'
 import { PermissionCode, type UserWithAccess } from '@/types'
 
@@ -68,12 +69,20 @@ async function loadBillInvoices(tenantId: string) {
 export async function loadTenantReportRecords(tenantId: string, reports: readonly TenantReport[]) {
   const comprehensive = reports.includes('comprehensive')
   if (comprehensive) requireComprehensiveTenantReport()
-  const [invoices, payments, bills] = await Promise.all([
+  const [invoices, payments, bills, preparedPaymentReport] = await Promise.all([
     comprehensive ? loadReportSource('rent invoice records', () => loadRentInvoices(tenantId)) : [],
-    comprehensive || reports.includes('payment')
+    comprehensive
       ? loadReportSource('payment records', () => paymentsAPI.getAllPaymentsByTenant(tenantId)) : [],
     comprehensive || reports.includes('bill')
       ? loadReportSource('bill invoice records', () => loadBillInvoices(tenantId)) : [],
+    reports.includes('payment')
+      ? loadReportSource('prepared payment report data', () => tenantReportsAPI.getPreparedPaymentReport(tenantId)) : undefined,
   ])
-  return { invoices, payments, bills }
+  return {
+    invoices,
+    payments,
+    bills,
+    paymentReport: reports.includes('payment')
+      ? readPreparedTenantPaymentReport(preparedPaymentReport, tenantId) : undefined,
+  }
 }
