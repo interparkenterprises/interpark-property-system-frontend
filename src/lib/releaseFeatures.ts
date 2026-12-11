@@ -7,7 +7,14 @@ export const releaseFeatures = {
   propertyNotifications: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_PROPERTY_NOTIFICATIONS),
   commercialHeadTerms: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMMERCIAL_HEAD_TERMS),
   residentialTenancyAgreement: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_RESIDENTIAL_TENANCY_AGREEMENT),
+  comprehensiveTenantReport: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMPREHENSIVE_TENANT_REPORT),
 } as const
+
+export function requireComprehensiveTenantReport() {
+  if (!releaseFeatures.comprehensiveTenantReport) {
+    throw new Error('The comprehensive tenant report is temporarily unavailable.')
+  }
+}
 
 export function isPortalReleased(role: unknown): boolean {
   switch (role) {

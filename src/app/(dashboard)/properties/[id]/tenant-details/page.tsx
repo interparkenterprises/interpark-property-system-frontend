@@ -70,7 +70,7 @@ export default function TenantDetailPage() {
     PermissionCode.DOWNLOAD_DEMAND_LETTER,
     PermissionCode.DOWNLOAD_PAYMENT_REPORT,
     PermissionCode.DOWNLOAD_BILL_REPORT,
-    PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT,
+    ...(releaseFeatures.comprehensiveTenantReport ? [PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT] : []),
   ], []);
 
   const canAccessTenantDetailsPage = useMemo(() => {
@@ -121,7 +121,8 @@ export default function TenantDetailPage() {
   
   const canViewOverdueInvoices = isAdmin || isManager || hasPermission(PermissionCode.VIEW_OVERDUE_INVOICES);
   
-  const canViewComprehensiveReport = isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT);
+  const canViewComprehensiveReport = releaseFeatures.comprehensiveTenantReport &&
+    (isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT));
   const canDeleteTenant = isAdmin || isManager || hasPermission(PermissionCode.DELETE_TENANT);
   
   // State declarations
@@ -673,7 +674,8 @@ export default function TenantDetailPage() {
     }
   };
 
-  const handleReportDownload = async (selection: TenantReport[], format: 'zip' | 'pdf') => {
+  const handleReportDownload = async (requestedReports: TenantReport[], format: 'zip' | 'pdf') => {
+    const selection = requestedReports.filter(report => report !== 'comprehensive' || releaseFeatures.comprehensiveTenantReport)
     if (tenant?.id !== tenantId || !selection.length || downloadingReports) return
     setDownloadingReports(true)
     try {

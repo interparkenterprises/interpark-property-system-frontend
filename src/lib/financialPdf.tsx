@@ -1,4 +1,5 @@
 import { pdf } from '@react-pdf/renderer'
+import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures'
 import type { FinancialDocumentData } from '@/documents/financial/FinancialDocument'
 import { financialDate, financialMoney, financialNumber as paymentReportAmount, pdfMonth } from '@/documents/format'
 import { CommissionInvoiceDocument, OtherIncomeInvoiceDocument } from '@/documents/financial/IncomeInvoiceDocuments'
@@ -32,6 +33,7 @@ export async function createTenantBillPaymentReportPdf(data: FinancialDocumentDa
 }
 
 export async function createComprehensiveTenantReportPdf(tenant: Tenant, invoices: Invoice[], reports: PaymentReport[], bills: BillInvoice[]) {
+  requireComprehensiveTenantReport()
   return renderComprehensiveTenantReportBlob(comprehensiveTenantReportData(tenant, invoices, reports, bills))
 }
 

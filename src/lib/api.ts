@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures';
 import { 
   User, Landlord, Property, Unit, Tenant, 
   PaymentReport, PaymentPreview, Income, ServiceProvider, Lead, 
@@ -1407,6 +1408,7 @@ export const tenantReportsAPI = {
     return response.data;
   },
   downloadComprehensiveReport: async (tenantId: string): Promise<Blob> => {
+    requireComprehensiveTenantReport();
     const response = await api.get(`/whatsapp/comprehensive-report/${tenantId}/download`, { responseType: 'blob' });
     return response.data;
   },

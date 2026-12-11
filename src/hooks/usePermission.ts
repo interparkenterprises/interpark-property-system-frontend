@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { PermissionCode } from '@/types';
+import { releaseFeatures } from '@/lib/releaseFeatures';
 
 interface ActionPermissions {
   canView: boolean;
@@ -167,7 +168,8 @@ export function usePermissions() {
         ),
         canDownloadPaymentReport: isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_PAYMENT_REPORT),
         canDownloadBillReport: isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_BILL_REPORT),
-        canDownloadComprehensiveReport: isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT),
+        canDownloadComprehensiveReport: releaseFeatures.comprehensiveTenantReport &&
+          (isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT)),
       },
       commissions: makePerms(
         PermissionCode.VIEW_COMMISSIONS,

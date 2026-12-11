@@ -1,4 +1,5 @@
 import { billInvoicesAPI, invoicesAPI, paymentsAPI } from '@/lib/api'
+import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures'
 import { PermissionCode, type UserWithAccess } from '@/types'
 
 export const tenantReportPermissions = {
@@ -66,6 +67,7 @@ async function loadBillInvoices(tenantId: string) {
 
 export async function loadTenantReportRecords(tenantId: string, reports: readonly TenantReport[]) {
   const comprehensive = reports.includes('comprehensive')
+  if (comprehensive) requireComprehensiveTenantReport()
   const [invoices, payments, bills] = await Promise.all([
     comprehensive ? loadReportSource('rent invoice records', () => loadRentInvoices(tenantId)) : [],
     comprehensive || reports.includes('payment')
