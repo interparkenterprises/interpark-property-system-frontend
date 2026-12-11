@@ -1,3 +1,5 @@
+import { isPortalReleased } from '@/lib/releaseFeatures'
+
 export type UserRole =
   | 'ADMIN'
   | 'MANAGER'
@@ -33,7 +35,7 @@ export function resolveLandingRoute(user: {
 
   // Portal users get their portal dashboard, regardless of the staff `role`
   const portalKind = user.portal?.portal ?? null;
-  if (portalKind) return PORTAL_DASHBOARD_ROUTES[portalKind];
+  if (portalKind) return isPortalReleased(portalKind) ? PORTAL_DASHBOARD_ROUTES[portalKind] : '/login';
 
   // Staff
   if (user.role === 'ADMIN' || user.role === 'MANAGER') return '/dashboard';
@@ -59,32 +61,12 @@ export interface User {
   todos?: ToDo[];
   commissions?: ManagerCommission[];
   requiresPasswordChange?: boolean;
-
   // Portal fields (populated for LANDLORD / TENANT / SERVICE_PROVIDER)
   accountStatus?: 'ACTIVE' | 'PENDING_INVITATION' | 'SUSPENDED' | 'DISABLED';
   landlordProfileId?: string | null;
   tenantProfileId?: string | null;
   serviceProviderProfileId?: string | null;
-  portal?: PortalEnvelope; 
-}
-
-export interface AuthResponse {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  isApproved?: boolean;
-  isManagedUser?: boolean;
-  managedBy?: {
-    id: string;
-    name: string;
-  } | null;
-  accessibleProperties?: string[] | PropertyAccess[];
-  permissions?: string[];
-  requiresPasswordChange?: boolean;
-  portal?: PortalEnvelope;          // NEW — returned by login
-  token: string;
-  message?: string;
+  portal?: PortalEnvelope;
 }
 
 export interface AcceptInvitationResponse {
@@ -561,6 +543,8 @@ export interface Tenant {
   billInvoices?: BillInvoice[];
   createdAt: string;
   updatedAt: string;
+  isFrozen?: boolean;
+  freezePeriods?: TenantFreezePeriod[];
 
   // ========== LIFECYCLE FIELDS (NEW) ==========
   status: TenantStatus;                       // 'ACTIVE' | 'LEFT'
@@ -585,30 +569,17 @@ export interface Tenant {
     billOutstanding: number;
     totalOutstanding: number;
   };
-  isFrozen?: boolean;
-  freezePeriods?: TenantFreezePeriod[];
 }
 
-// =============================================
-// TENANT FREEZE TYPES (NEW)
-// =============================================
 export interface TenantFreezePeriod {
   id: string;
   startDate: string;
   endDate: string | null;
   reason: string | null;
   frozenById: string;
-  unfrozenById?: string;
-  frozenBy?: {
-    id: string;
-    name: string;
-    email: string;
-  };
-  unfrozenBy?: {
-    id: string;
-    name: string;
-    email: string;
-  };
+  unfrozenById?: string | null;
+  frozenBy?: { id: string; name: string; email: string };
+  unfrozenBy?: { id: string; name: string; email: string };
 }
 
 export interface FreezeTenantRequest {
@@ -625,21 +596,13 @@ export interface UnfreezeTenantRequest {
 export interface FreezeTenantResponse {
   success: boolean;
   message: string;
-  data: {
-    tenant: Tenant;
-    freezePeriod: TenantFreezePeriod;
-    lifecycle: TenantLifecycle;
-  };
+  data: { tenant: Tenant; freezePeriod: TenantFreezePeriod; lifecycle: TenantLifecycle };
 }
 
 export interface UnfreezeTenantResponse {
   success: boolean;
   message: string;
-  data: {
-    tenant: Tenant;
-    closedFreezePeriod: TenantFreezePeriod;
-    lifecycle: TenantLifecycle;
-  };
+  data: { tenant: Tenant; closedFreezePeriod: TenantFreezePeriod; lifecycle: TenantLifecycle };
 }
 
 export interface FreezeSummary {
@@ -648,16 +611,8 @@ export interface FreezeSummary {
   endDate: string | null;
   isOpen: boolean;
   reason: string | null;
-  frozenBy?: {
-    id: string;
-    name: string;
-    email: string;
-  };
-  unfrozenBy?: {
-    id: string;
-    name: string;
-    email: string;
-  };
+  frozenBy?: { id: string; name: string; email: string };
+  unfrozenBy?: { id: string; name: string; email: string };
   durationDays: number;
   frozenMonthsCount: number;
   frozenMonths: string[];
@@ -670,27 +625,10 @@ export interface FreezeSummary {
 export interface TenantFreezeHistoryResponse {
   success: boolean;
   data: {
-    tenant: {
-      id: string;
-      fullName: string;
-      status: TenantStatus;
-      isFrozen: boolean;
-    };
+    tenant: Pick<Tenant, 'id' | 'fullName' | 'status'> & { isFrozen: boolean };
     currentArrears: number;
     freezeSummaries: FreezeSummary[];
     lifecycle: TenantLifecycle;
-  };
-}
-
-export interface GetTenantsResponse {
-  tenants: Tenant[];
-  metadata: {
-    totalCount: number;
-    activeTenantsCount: number;
-    leftTenantsCount: number;
-    frozenTenantsCount: number;
-    showLeftTenants: boolean;
-    filter: string;
   };
 }
 
@@ -1069,6 +1007,23 @@ export interface PaymentPreview {
   existingCredit: number;
   netDueAfterCredit: number;
   totalAvailable: number;
+  withholdingTaxSummary?: {
+    totalWithheld: number;
+    monthlyWithheld: number;
+    isExempt: boolean;
+    rentRate: number;
+    vatRate: number;
+    rentWithheld: number;
+    vatWithheld: number;
+    note: string;
+  };
+  freeze?: {
+    isFrozen: boolean;
+    isFrozenFlag: boolean;
+    canRecordPayment: boolean;
+    freezePeriod?: Pick<TenantFreezePeriod, 'id' | 'startDate' | 'endDate' | 'reason'> | null;
+    warning?: string | null;
+  };
 }
 
 export interface CreatePaymentReportRequest {
@@ -1395,6 +1350,7 @@ export interface GenerateInvoiceRequest {
   paymentReportId?: string;
   dueDate: string;
   notes?: string;
+  billingStartDate?: string;
 }
 // Invoice Delete Request Interface - Updated to match backend
 export interface DeleteInvoiceRequest {
@@ -1813,7 +1769,24 @@ export interface News {
   publishedAt: string;
 }
 
-
+export interface AuthResponse {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  portal?: PortalEnvelope;
+  isApproved?: boolean;
+  isManagedUser?: boolean;
+  managedBy?: {
+    id: string;
+    name: string;
+  } | null;
+  accessibleProperties?: string[] | PropertyAccess[];
+  permissions?: string[];
+  requiresPasswordChange?: boolean;
+  token: string;
+  message?: string; // For registration response
+}
 
 // Commission Types
 export type CommissionStatus = 'PENDING' | 'PAID' | 'PROCESSING' | 'CANCELLED';
@@ -1900,6 +1873,12 @@ export interface CommissionInvoiceResponse {
   data: {
     invoice: CommissionInvoice;
     commission: ManagerCommission;
+    vatDetails?: {
+      originalAmount: number;
+      vatExclusiveBase: number;
+      vatType: string;
+      vatRate: number;
+    };
   };
 }
 
@@ -3371,19 +3350,7 @@ export interface UploadOtherIncomeAttachmentRequest {
   description?: string;
 }
 
-// ==============================================================
-// PORTAL TYPES (NEW) — LANDLORD / TENANT / SERVICE_PROVIDER PORTALS
-// + SERVICE-PROVIDER ASSIGNMENT (staff)
-//
-// These mirror the SAFE projections in the uploaded backend
-// controllers 1:1. Do NOT reuse the staff-side interfaces
-// (PaymentReport, Invoice, Bill, DailyReport, ...) for portal
-// responses: the portal endpoints return a strict subset of fields
-// (e.g. portal payments have NO tenantId, portal daily reports are
-// FLAT scalars, unlike the staff DailyReport's nested objects).
-// ==============================================================
-
-// ---------- Shared ----------
+// Permission codes from your backend
 export interface PortalManagerSummary {
   id: string;
   name: string;
@@ -4103,7 +4070,7 @@ export enum PermissionCode {
   // RECEIPT PERMISSIONS
   // ==============================================
   VIEW_RECEIPTS = 'VIEW_RECEIPTS',
-  // DOWNLOAD_RECEIPTS = 'DOWNLOAD_RECEIPTS',
+  DOWNLOAD_RECEIPTS = 'DOWNLOAD_RECEIPTS',
   GENERATE_RECEIPTS = 'GENERATE_RECEIPTS',
 
   // ==============================================
@@ -4172,7 +4139,7 @@ export enum PermissionCode {
   PROCESS_COMMISSIONS = 'PROCESS_COMMISSIONS',
   APPROVE_COMMISSIONS = 'APPROVE_COMMISSIONS',
 
-  // ==============================================
+  //===========
   VIEW_EMPLOYEES = 'VIEW_EMPLOYEES',
   CREATE_EMPLOYEE = 'CREATE_EMPLOYEE',
   EDIT_EMPLOYEE = 'EDIT_EMPLOYEE',

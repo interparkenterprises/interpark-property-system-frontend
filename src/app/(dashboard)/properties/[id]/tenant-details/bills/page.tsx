@@ -1,11 +1,15 @@
 'use client';
 
+import { usePublishNotificationProperty } from '@/components/notifications/ActivePropertyContext'
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
-import { Bill, BillType, BillStatus, Tenant, BillInvoice, InvoiceStatus, PaymentPolicy } from '@/types';
-import { billsAPI, tenantsAPI, billInvoicesAPI, invoicesAPI } from '@/lib/api';
+import { CreditCard, Download, Droplets, FileText, Pencil, Trash2, Zap } from 'lucide-react';
+import { Bill, BillType, BillStatus, Tenant, BillInvoice, InvoiceStatus } from '@/types';
+import { billsAPI, tenantsAPI, billInvoicesAPI } from '@/lib/api';
+import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload';
 import { Button } from '@/components/ui/button';
+import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
 import {
   Dialog,
   DialogContent,
@@ -28,6 +32,13 @@ import { toast } from 'sonner';
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider';
 import { PermissionCode } from '@/types';
 import { formatCompactKes, formatExactKes } from '@/lib/numberFormat';
+import { PageHeader } from '@/components/ui/page-header';
+import { Badge } from '@/components/ui/badge';
+import { StatCard } from '@/components/ui/stat-card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormDatePicker } from '@/components/ui/form-date-picker';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface BillFormData {
   type: BillType;
@@ -49,6 +60,7 @@ export default function TenantBillsPage() {
   const params = useParams();
   const router = useRouter();
   const tenantId = params.id as string;
+  const tenantDetailsHref = `/properties/${tenantId}/tenant-details`;
   
   // Permission hooks - using the centralized permission system
   const { 
@@ -56,7 +68,6 @@ export default function TenantBillsPage() {
     isAdmin, 
     isManager,
     hasPermission,
-    canAccessModule,
   } = useGlobalPermissions();
   
   // ==============================================
@@ -82,9 +93,9 @@ export default function TenantBillsPage() {
   useEffect(() => {
     if (!canAccessBillsPage) {
       toast.error('You do not have permission to access bills');
-      router.back();
+      router.push(tenantDetailsHref);
     }
-  }, [canAccessBillsPage, router]);
+  }, [canAccessBillsPage, router, tenantDetailsHref]);
 
   // ==============================================
   // PERMISSION CHECKS FOR SPECIFIC FEATURES
@@ -104,24 +115,30 @@ export default function TenantBillsPage() {
   const canDeleteBillInvoice = isAdmin || isManager || permissions.billInvoices.canDelete;
   const canDownloadBillInvoice = isAdmin || isManager || permissions.billInvoices.canExport;
   
-  // Module-level access checks
-  const canAccessBillsModule = canAccessModule('bills');
-  const canAccessBillInvoicesModule = canAccessModule('billInvoices');
-
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [bills, setBills] = useState<Bill[]>([]);
   const [billInvoices, setBillInvoices] = useState<BillInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [billsLoading, setBillsLoading] = useState(false);
   const [billInvoicesLoading, setBillInvoicesLoading] = useState(false);
+  const [downloadingBillInvoiceId, setDownloadingBillInvoiceId] = useState<string | null>(null);
+  usePublishNotificationProperty('tenant', tenant?.id, tenant?.unit?.property, !loading && tenant?.id === tenantId && canViewBills, tenant?.unit?.propertyId)
+  const tenantWorkspaceHref = tenant?.unit?.propertyId ? `/properties/${tenant.unit.propertyId}?tab=tenants` : '/properties';
+  useBreadcrumbOverride(`/properties/${tenantId}`, loading ? 'Loading…' : tenant?.unit?.property?.name ?? 'Property details', tenant?.unit?.propertyId ? `/properties/${tenant.unit.propertyId}` : '/properties');
+  useBreadcrumbRouteTrail([
+    { label: 'Tenants', href: tenantWorkspaceHref },
+    { label: loading ? 'Loading…' : tenant?.fullName ?? 'Tenant details', href: tenantDetailsHref },
+    { label: 'Bills' },
+  ], `/properties/${tenantId}`, tenantDetailsHref);
 
   // Dialog states
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showPayDialog, setShowPayDialog] = useState(false);
   const [showGenerateInvoiceDialog, setShowGenerateInvoiceDialog] = useState(false);
-  const [showBillInvoicesDialog, setShowBillInvoicesDialog] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
+  const [billPendingDeletion, setBillPendingDeletion] = useState<Bill | null>(null);
   const [selectedBillInvoice, setSelectedBillInvoice] = useState<BillInvoice | null>(null);
   const [loadingLastBill, setLoadingLastBill] = useState(false);
   const [previousReadingAutoFilled, setPreviousReadingAutoFilled] = useState(false);
@@ -168,6 +185,7 @@ export default function TenantBillsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalBills, setTotalBills] = useState(0);
+  const [billsError, setBillsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (canViewBills) {
@@ -196,6 +214,7 @@ export default function TenantBillsPage() {
     
     try {
       setBillsLoading(true);
+      setBillsError(null);
       const response = await billsAPI.getByTenant(tenantId, {
         page: currentPage,
         limit: 10,
@@ -205,6 +224,7 @@ export default function TenantBillsPage() {
       setTotalBills(response.pagination.total);
     } catch (error) {
       console.error('Error fetching bills:', error);
+      setBillsError('Bills could not be loaded. Refresh the page to try again.');
       toast.error('Failed to load bills');
     } finally {
       setBillsLoading(false);
@@ -636,10 +656,11 @@ export default function TenantBillsPage() {
       return;
     }
     
-    if (!confirm('Are you sure you want to delete this bill?')) return;
     try {
       await billsAPI.delete(billId);
       toast.success('Bill deleted successfully!');
+      setShowDeleteDialog(false);
+      setBillPendingDeletion(null);
       fetchBills();
     } catch (error) {
       console.error('Error deleting bill:', error);
@@ -647,26 +668,21 @@ export default function TenantBillsPage() {
     }
   };
 
-  const handleDownloadBillInvoice = async (invoiceId: string, invoiceNumber: string) => {
-    if (!canDownloadBillInvoice) {
+  const handleDownloadBillInvoice = async (invoiceId: string) => {
+    if (!canViewBillInvoices || !canDownloadBillInvoice) {
       toast.error('You do not have permission to download bill invoices');
       return;
     }
     
     try {
-      const blob = await billInvoicesAPI.download(invoiceId);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${invoiceNumber}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      setDownloadingBillInvoiceId(invoiceId);
+      await downloadUtilityBillInvoice(invoiceId);
       toast.success('Bill invoice downloaded successfully');
     } catch (error) {
       console.error('Error downloading bill invoice:', error);
-      toast.error('Failed to download bill invoice');
+      toast.error(error instanceof Error ? error.message : 'Failed to download bill invoice');
+    } finally {
+      setDownloadingBillInvoiceId(null);
     }
   };
 
@@ -750,50 +766,29 @@ export default function TenantBillsPage() {
     setShowGenerateInvoiceDialog(true);
   };
 
-  const getStatusColor = (status: BillStatus | InvoiceStatus) => {
+  const getStatusAppearance = (status: BillStatus | InvoiceStatus): 'success' | 'warning' | 'destructive' | 'neutral' => {
     switch (status) {
       case 'PAID':
-        return 'bg-green-100 text-green-700 border-green-200';
+        return 'success';
       case 'PARTIAL':
-        return 'bg-yellow-100 text-yellow-700 border-yellow-200';
+        return 'warning';
       case 'UNPAID':
-        return 'bg-red-100 text-red-700 border-red-200';
+        return 'destructive';
       case 'OVERDUE':
-        return 'bg-orange-100 text-orange-700 border-orange-200';
+        return 'destructive';
       case 'CANCELLED':
-        return 'bg-gray-100 text-gray-700 border-gray-200';
+        return 'neutral';
       default:
-        return 'bg-gray-100 text-gray-700 border-gray-200';
+        return 'neutral';
     }
   };
 
   const getBillTypeIcon = (type: BillType) => {
     switch (type) {
       case 'WATER':
-        return (
-          <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-          </svg>
-        );
+        return <Droplets className="size-5" />;
       case 'ELECTRICITY':
-        return (
-          <svg className="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-        );
-    }
-  };
-
-  const getPaymentPolicyColor = (policy: PaymentPolicy) => {
-    switch (policy) {
-      case 'MONTHLY':
-        return 'bg-blue-100 text-blue-700 border-blue-200';
-      case 'QUARTERLY':
-        return 'bg-purple-100 text-purple-700 border-purple-200';
-      case 'ANNUAL':
-        return 'bg-green-100 text-green-700 border-green-200';
-      default:
-        return 'bg-gray-100 text-gray-700 border-gray-200';
+        return <Zap className="size-5" />;
     }
   };
 
@@ -865,8 +860,8 @@ export default function TenantBillsPage() {
           </svg>
         </div>
         <h2 className="text-2xl font-bold text-heading-color mb-2">Tenant Not Found</h2>
-        <p className="text-gray-800 mb-6">The tenant you're looking for doesn't exist.</p>
-        <Button onClick={() => router.back()}>Go Back</Button>
+        <p className="text-gray-800 mb-6">The tenant you are looking for does not exist.</p>
+        <Button onClick={() => router.push(tenantDetailsHref)}>Go Back</Button>
       </motion.div>
     );
   }
@@ -878,135 +873,51 @@ export default function TenantBillsPage() {
       variants={containerVariants}
       className="space-y-8 p-6 md:p-8"
     >
-      {/* Header */}
-      <motion.div variants={itemVariants} className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <Button
-            onClick={() => router.back()}
-            variant="outline"
-            className="mb-4"
-          >
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-            Back to Tenant Details
-          </Button>
-          <h1 className="text-3xl md:text-4xl font-bold text-heading-color">Bills for {tenant.fullName}</h1>
-          <div className="flex items-center gap-4 mt-2">
-            <p className="text-gray-600">Manage water and electricity bills</p>
-            <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getPaymentPolicyColor(tenant.paymentPolicy)}`}>
-              Payment Policy: {tenant.paymentPolicy}
-            </span>
-          </div>
-        </div>
-        <div className="flex gap-3">
-          {/* View Bill Invoices Button - Using centralized permission */}
-          {(isAdmin || isManager || permissions.billInvoices.canView) && (
-            <Button
-              onClick={() => setShowBillInvoicesDialog(true)}
-              variant="outline"
-              className="px-6 py-3 border-2 border-purple-600 text-purple-600 hover:bg-purple-50"
-            >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              View Bill Invoices ({billInvoices.length})
-            </Button>
-          )}
-          
-          {/* Create New Bill Button - Using centralized permission */}
-          {(isAdmin || isManager || permissions.bills.canCreate) && (
-            <Button
-              onClick={() => {
-                resetBillForm();
-                setShowCreateDialog(true);
-                if (canViewBills || canRecordMeterReadings) {
-                  setTimeout(() => fetchLastBillInfo('WATER'), 0);
-                }
-              }}
-              className="px-6 py-3 bg-primary text-white hover:bg-primary/90"
-            >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              Create New Bill
-            </Button>
-          )}
-        </div>
-      </motion.div>
+      <PageHeader
+        title={`${tenant.fullName} · Bills`}
+        description="Water, electricity and other tenant charges."
+        leading={<div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">{getBillTypeIcon('WATER')}</div>}
+        actions={
+          <>
+            {(isAdmin || isManager || permissions.billInvoices.canView) && (
+              <Button variant="outline" onClick={() => router.push(`/properties/${tenantId}/tenant-details/bill-invoices`)}>Bill invoices</Button>
+            )}
+            {canCreateBill && (
+              <Button onClick={() => { resetBillForm(); setShowCreateDialog(true); if (canViewBills || canRecordMeterReadings) fetchLastBillInfo(billForm.type) }}>Create bill</Button>
+            )}
+            <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}>Tenant details</Button>
+          </>
+        }
+      />
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        Payment policy <Badge variant="info">{tenant.paymentPolicy}</Badge>
+      </div>
 
-      {/* Summary Cards - Only show if user can view bills */}
       {canViewBills && (
-        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-              </div>
-              <h3 className="text-sm font-semibold text-gray-600">Total Bills</h3>
-            </div>
-            <p className="kpi-value font-bold text-gray-900">{totalBills}</p>
-          </div>
-          <div className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h3 className="text-sm font-semibold text-gray-600">Paid Bills</h3>
-            </div>
-            <p className="kpi-value font-bold text-green-600">
-              {bills.filter(b => b.status === 'PAID').length}
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h3 className="text-sm font-semibold text-gray-600">Unpaid Bills</h3>
-            </div>
-            <p className="kpi-value font-bold text-red-600">
-              {bills.filter(b => b.status === 'UNPAID' || b.status === 'OVERDUE').length}
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h3 className="text-sm font-semibold text-gray-600">Total Amount</h3>
-            </div>
-            <p className="kpi-value font-bold text-purple-600" title={formatExactKes(bills.reduce((sum, b) => sum + b.grandTotal, 0))}>
-              {formatCompactKes(bills.reduce((sum, b) => sum + b.grandTotal, 0))}
-            </p>
-          </div>
-        </motion.div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Total bills" value={totalBills} />
+          <StatCard label="Paid bills" value={bills.filter((bill) => bill.status === 'PAID').length} tone="success" />
+          <StatCard label="Unpaid bills" value={bills.filter((bill) => bill.status === 'UNPAID' || bill.status === 'OVERDUE').length} tone="warning" />
+          <StatCard label="Total amount" value={formatCompactKes(bills.reduce((sum, bill) => sum + bill.grandTotal, 0))} description={<span title={formatExactKes(bills.reduce((sum, bill) => sum + bill.grandTotal, 0))}>Current page total</span>} tone="primary" />
+        </div>
       )}
 
       {/* Bills Table */}
-      <motion.div variants={itemVariants} className="bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
-        <div className="p-6 border-b border-gray-200">
-          <h2 className="text-xl font-bold text-heading-color">Bills History</h2>
-          <p className="text-sm text-gray-600 mt-1">
-            Tenant Payment Policy: <span className="font-semibold">{tenant.paymentPolicy}</span>
-          </p>
-        </div>
-        
+      <motion.div variants={itemVariants}>
+        <Card>
+          <CardHeader>
+            <CardTitle>Bills history</CardTitle>
+            <CardDescription>Metered utility bills for this tenant. Payment policy: {tenant.paymentPolicy.replace('_', ' ').toLowerCase()}.</CardDescription>
+          </CardHeader>
+          <CardContent>
+          {billsError && <div role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{billsError}</div>}
         {!canViewBills ? (
           <div className="text-center py-12">
             <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
-            <p className="text-gray-600">You don't have permission to view bills.</p>
-            <Button onClick={() => router.back()} className="mt-4">
+            <p className="text-gray-600">You do not have permission to view bills.</p>
+            <Button onClick={() => router.push(tenantDetailsHref)} className="mt-4">
               Go Back
             </Button>
           </div>
@@ -1032,25 +943,16 @@ export default function TenantBillsPage() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-300">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Type</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Period</th>
+              <Table>
+                <TableHead>
+                    <TableHeader>Type</TableHeader>
+                    <TableHeader>Period</TableHeader>
                     {(canViewBills || isAdmin || isManager) && (
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Readings</th>
+                      <TableHeader>Readings</TableHeader>
                     )}
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Units</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Rate</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Amount</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Balance</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Status</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Due Date</th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
+                    <TableHeader className="text-right">Units</TableHeader><TableHeader className="text-right">Rate</TableHeader><TableHeader className="text-right">Amount</TableHeader><TableHeader className="text-right">Balance</TableHeader><TableHeader>Status</TableHeader><TableHeader>Due date</TableHeader><TableHeader className="text-right">Actions</TableHeader>
+                </TableHead>
+                <TableBody>
                   {bills.map((bill) => {
                     const balance = bill.grandTotal - (bill.amountPaid || 0);
                     const isFullyPaid = bill.status === 'PAID';
@@ -1069,80 +971,87 @@ export default function TenantBillsPage() {
                     const showGenerateInvoiceButton = !isCancelled && canCreateBillInvoice;
 
                     return (
-                      <tr key={bill.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      <TableRow key={bill.id}>
+                        <TableCell>
                           <div className="flex items-center gap-2">
                             {getBillTypeIcon(bill.type)}
                             <span className="font-medium">{bill.type}</span>
                           </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        </TableCell>
+                        <TableCell>
                           {new Date(bill.issuedAt).toLocaleDateString('en-US', {
                             month: 'short',
                             year: 'numeric',
                           })}
-                        </td>
+                        </TableCell>
                         {(canViewBills || isAdmin || isManager) && (
-                          <td className="px-6 py-4 whitespace-nowrap text-sm">
-                            <div className="text-gray-600">Prev: {bill.previousReading}</div>
-                            <div className="font-medium text-gray-900">Curr: {bill.currentReading}</div>
-                          </td>
+                          <TableCell><div className="text-muted-foreground">Prev: {bill.previousReading}</div><div className="font-medium">Curr: {bill.currentReading}</div></TableCell>
                         )}
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">{bill.units}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Ksh {bill.chargePerUnit.toFixed(2)}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                          <div className="font-medium text-gray-900">Ksh {bill.totalAmount.toLocaleString()}</div>
+                        <TableCell className="text-right font-semibold">{bill.units}</TableCell>
+                        <TableCell className="text-right">Ksh {bill.chargePerUnit.toFixed(2)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="font-medium">Ksh {bill.totalAmount.toLocaleString()}</div>
                           {bill.vatAmount && (
-                            <div className="text-gray-600 text-xs">
+                            <div className="text-xs text-muted-foreground">
                               +VAT: Ksh {bill.vatAmount.toLocaleString()}
                             </div>
                           )}
-                          <div className="font-bold text-primary">
+                          <div className="font-semibold text-primary">
                             Total: Ksh {bill.grandTotal.toLocaleString()}
                           </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
                           {isFullyPaid || isCancelled ? (
-                            <span className="text-green-600">0.00</span>
+                            <span className="text-success">0.00</span>
                           ) : isPartial ? (
-                            <span className="text-yellow-600">Ksh {parseFloat(balanceDisplay).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span className="text-warning">Ksh {parseFloat(balanceDisplay).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                           ) : isUnpaidOrOverdue ? (
-                            <span className="text-red-600">Ksh {parseFloat(balanceDisplay).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span className="text-destructive">Ksh {parseFloat(balanceDisplay).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                           ) : (
                             <span>N/A</span>
                           )}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                          <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(bill.status)}`}>
-                            {bill.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        </TableCell>
+                        <TableCell><StatusBadge status={bill.status} appearance={getStatusAppearance(bill.status)} /></TableCell>
+                        <TableCell>
                           {bill.dueDate ? (
                             <span>{new Date(bill.dueDate).toLocaleDateString()}</span>
                           ) : (
-                            <span className="text-gray-400">N/A</span>
+                            <span className="text-muted-foreground">—</span>
                           )}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
+                        </TableCell>
+                        <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">
+                            {canViewBillInvoices && canDownloadBillInvoice && billInvoices
+                              .filter((invoice) => invoice.billId === bill.id)
+                              .map((invoice) => (
+                                <Button
+                                  key={invoice.id}
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Download ${invoice.invoiceNumber}`}
+                                  title={`Download ${invoice.invoiceNumber}`}
+                                  loading={downloadingBillInvoiceId === invoice.id}
+                                  disabled={downloadingBillInvoiceId !== null}
+                                  onClick={() => void handleDownloadBillInvoice(invoice.id)}
+                                >
+                                  <Download className="size-4" />
+                                </Button>
+                              ))}
                             {showGenerateInvoiceButton && (
                               <Button
                                 onClick={() => openGenerateInvoiceDialog(bill)}
                                 size="sm"
                                 variant="outline"
-                                className="text-purple-600 hover:bg-purple-50"
                               >
-                                Generate Invoice
+                                <FileText className="size-4" />Generate invoice
                               </Button>
                             )}
                             {showPayButton && (
                               <Button
                                 onClick={() => openPayDialog(bill)}
                                 size="sm"
-                                className="bg-green-600 hover:bg-green-700 text-white"
                               >
-                                Pay
+                                <CreditCard className="size-4" />Pay
                               </Button>
                             )}
                             {canEditBill && (
@@ -1151,30 +1060,29 @@ export default function TenantBillsPage() {
                                 size="sm"
                                 variant="outline"
                               >
-                                Edit
+                                <Pencil className="size-4" />Edit
                               </Button>
                             )}
                             {canDeleteBill && (
                               <Button
-                                onClick={() => handleDeleteBill(bill.id)}
+                                onClick={() => { setBillPendingDeletion(bill); setShowDeleteDialog(true); }}
                                 size="sm"
                                 variant="outline"
-                                className="text-red-600 hover:bg-red-50"
+                                className="text-destructive hover:text-destructive"
                               >
-                                Delete
+                                <Trash2 className="size-4" />Delete
                               </Button>
                             )}
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
             {totalPages > 1 && (
-              <div className="p-6 border-t border-gray-200 flex items-center justify-between">
-                <p className="text-sm text-gray-600">
+              <div className="flex items-center justify-between border-t border-border pt-4">
+                <p className="text-sm text-muted-foreground">
                   Page {currentPage} of {totalPages}
                 </p>
                 <div className="flex gap-2">
@@ -1199,27 +1107,39 @@ export default function TenantBillsPage() {
             )}
           </>
         )}
+          </CardContent>
+        </Card>
       </motion.div>
+
+      <Dialog open={showDeleteDialog} onOpenChange={(open) => { setShowDeleteDialog(open); if (!open) setBillPendingDeletion(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete bill?</DialogTitle>
+            <DialogDescription>This permanently deletes the selected bill and its associated data. This action cannot be undone.</DialogDescription>
+          </DialogHeader>
+          {billPendingDeletion && <div className="px-5 py-4 text-sm text-muted-foreground">{billPendingDeletion.type} bill · {formatExactKes(billPendingDeletion.grandTotal)} · issued {new Date(billPendingDeletion.issuedAt).toLocaleDateString()}</div>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowDeleteDialog(false); setBillPendingDeletion(null); }}>Cancel</Button>
+            <Button variant="destructive" onClick={() => billPendingDeletion && void handleDeleteBill(billPendingDeletion.id)}>Delete bill</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Create Bill Dialog */}
       {canCreateBill && (
         <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-          <DialogContent className="sm:max-w-150 max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-gray-900">Create New Bill</DialogTitle>
-              <DialogDescription className="text-gray-700">
+          <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+            <DialogHeader className="shrink-0">
+              <DialogTitle>Create new bill</DialogTitle>
+              <DialogDescription>
                 Generate a new utility bill for {tenant.fullName}
               </DialogDescription>
-              <div className="mt-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getPaymentPolicyColor(tenant.paymentPolicy)}`}>
-                  Payment Policy: {tenant.paymentPolicy}
-                </span>
-              </div>
+              <div className="mt-2"><Badge variant="info">Payment policy: {tenant.paymentPolicy}</Badge></div>
             </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="type" className="text-gray-900">Bill Type *</Label>
+                  <Label htmlFor="type">Bill Type *</Label>
                   <Select
                     value={billForm.type}
                     onValueChange={(value: BillType) => {
@@ -1229,41 +1149,31 @@ export default function TenantBillsPage() {
                       }
                     }}
                   >
-                    <SelectTrigger className="text-gray-900">
+                    <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="WATER" className="text-gray-900">Water</SelectItem>
-                      <SelectItem value="ELECTRICITY" className="text-gray-900">Electricity</SelectItem>
+                      <SelectItem value="WATER">Water</SelectItem>
+                      <SelectItem value="ELECTRICITY">Electricity</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="dueDate" className="text-gray-900">Due Date</Label>
-                  <Input
-                    id="dueDate"
-                    type="date"
-                    value={billForm.dueDate}
-                    onChange={(e) => setBillForm({ ...billForm, dueDate: e.target.value })}
-                    min={new Date().toISOString().split('T')[0]}
-                    className="text-gray-900"
-                  />
-                </div>
+                <FormDatePicker id="dueDate" label="Due date" value={billForm.dueDate} onChange={(dueDate) => setBillForm({ ...billForm, dueDate })} min={new Date().toISOString().split('T')[0]} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="description" className="text-gray-900">Description</Label>
+                <Label htmlFor="description">Description</Label>
                 <Input
                   id="description"
                   placeholder="e.g., January 2024 Water Bill"
                   value={billForm.description}
                   onChange={(e) => setBillForm({ ...billForm, description: e.target.value })}
-                  className="text-gray-900 placeholder:text-gray-500"
+                  className="placeholder:text-muted-foreground"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="previousReading" className="text-gray-900">
+                    <Label htmlFor="previousReading">
                       Previous Reading *
                     </Label>
                     {previousReadingAutoFilled && (
@@ -1296,27 +1206,27 @@ export default function TenantBillsPage() {
                       setPreviousReadingAutoFilled(false);
                     }}
                     required
-                    className="text-gray-900 placeholder:text-gray-500"
+                    className="placeholder:text-muted-foreground"
                   />
                   
                   {lastBillInfo && (canViewBills || canRecordMeterReadings) && (
-                    <div className="mt-2 p-3 bg-blue-50 rounded-lg border border-blue-100">
-                      <p className="text-xs text-blue-800 font-medium mb-1">Last {billForm.type} Bill Information</p>
-                      <div className="grid grid-cols-2 gap-2 text-xs text-blue-700">
+                    <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                      <p className="mb-1 text-xs font-medium text-foreground">Last {billForm.type} bill information</p>
+                      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                         <div>
-                          <span className="text-blue-500">Last Reading:</span>{' '}
+                          <span>Last reading:</span>{' '}
                           <span className="font-semibold">{lastBillInfo.lastBill.currentReading}</span>
                         </div>
                         <div>
-                          <span className="text-blue-500">Date:</span>{' '}
+                          <span>Date:</span>{' '}
                           <span>{new Date(lastBillInfo.lastBill.issuedAt).toLocaleDateString()}</span>
                         </div>
                         <div>
-                          <span className="text-blue-500">Units Used:</span>{' '}
+                          <span>Units used:</span>{' '}
                           <span className="font-semibold">{lastBillInfo.lastBill.units}</span>
                         </div>
                         <div>
-                          <span className="text-blue-500">Days Ago:</span>{' '}
+                          <span>Days ago:</span>{' '}
                           <span>{lastBillInfo.daysSinceLastBill}</span>
                         </div>
                       </div>
@@ -1330,7 +1240,7 @@ export default function TenantBillsPage() {
                   )}
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="currentReading" className="text-gray-900">Current Reading *</Label>
+                  <Label htmlFor="currentReading">Current Reading *</Label>
                   <Input
                     id="currentReading"
                     type="number"
@@ -1339,13 +1249,13 @@ export default function TenantBillsPage() {
                     value={billForm.currentReading}
                     onChange={(e) => setBillForm({ ...billForm, currentReading: e.target.value })}
                     required
-                    className="text-gray-900 placeholder:text-gray-500"
+                    className="placeholder:text-muted-foreground"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="chargePerUnit" className="text-gray-900">Charge per Unit (Ksh) *</Label>
+                  <Label htmlFor="chargePerUnit">Charge per Unit (Ksh) *</Label>
                   <Input
                     id="chargePerUnit"
                     type="number"
@@ -1354,11 +1264,11 @@ export default function TenantBillsPage() {
                     value={billForm.chargePerUnit}
                     onChange={(e) => setBillForm({ ...billForm, chargePerUnit: e.target.value })}
                     required
-                    className="text-gray-900 placeholder:text-gray-500"
+                    className="placeholder:text-muted-foreground"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="vatRate" className="text-gray-900">VAT Rate (%)</Label>
+                  <Label htmlFor="vatRate">VAT Rate (%)</Label>
                   <Input
                     id="vatRate"
                     type="number"
@@ -1366,24 +1276,24 @@ export default function TenantBillsPage() {
                     placeholder="16"
                     value={billForm.vatRate}
                     onChange={(e) => setBillForm({ ...billForm, vatRate: e.target.value })}
-                    className="text-gray-900 placeholder:text-gray-500"
+                    className="placeholder:text-muted-foreground"
                   />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="notes" className="text-gray-900">Notes</Label>
+                <Label htmlFor="notes">Notes</Label>
                 <Textarea
                   id="notes"
                   placeholder="Add any additional notes..."
                   value={billForm.notes}
                   onChange={(e) => setBillForm({ ...billForm, notes: e.target.value })}
                   rows={3}
-                  className="text-gray-900 placeholder:text-gray-500"
+                  className="placeholder:text-muted-foreground"
                 />
               </div>
               {billForm.previousReading && billForm.currentReading && billForm.chargePerUnit && (
-                <div className="bg-gray-50 rounded-lg p-4 space-y-2">
-                  <h4 className="font-semibold text-sm text-gray-900">Calculation Preview</h4>
+                <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-4">
+                  <h4 className="text-sm font-semibold">Calculation preview</h4>
                   <div className="text-sm space-y-1">
                     {(() => {
                       const prev = parseFloat(billForm.previousReading) || 0;
@@ -1397,21 +1307,21 @@ export default function TenantBillsPage() {
                       return (
                         <>
                           <div className="flex justify-between">
-                            <span className="text-gray-900">Units Consumed:</span>
-                            <span className="font-medium text-gray-900">{units.toFixed(2)}</span>
+                            <span>Units Consumed:</span>
+                            <span className="font-medium">{units.toFixed(2)}</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-gray-900">Total Amount:</span>
-                            <span className="font-medium text-gray-900">Ksh {totalAmount.toLocaleString()}</span>
+                            <span>Total Amount:</span>
+                            <span className="font-medium">Ksh {totalAmount.toLocaleString()}</span>
                           </div>
                           {vatAmount > 0 && (
                             <div className="flex justify-between">
-                              <span className="text-gray-900">VAT ({vatRate}%):</span>
-                              <span className="font-medium text-gray-900">Ksh {vatAmount.toLocaleString()}</span>
+                              <span>VAT ({vatRate}%):</span>
+                              <span className="font-medium">Ksh {vatAmount.toLocaleString()}</span>
                             </div>
                           )}
-                          <div className="flex justify-between pt-2 border-t border-gray-200">
-                            <span className="font-semibold text-gray-900">Grand Total:</span>
+                          <div className="flex justify-between border-t border-border pt-2">
+                            <span className="font-semibold">Grand Total:</span>
                             <span className="font-bold text-primary">Ksh {grandTotal.toLocaleString()}</span>
                           </div>
                         </>
@@ -1421,7 +1331,7 @@ export default function TenantBillsPage() {
                 </div>
               )}
             </div>
-            <DialogFooter>
+            <DialogFooter className="shrink-0">
               <Button
                 variant="outline"
                 onClick={() => {
@@ -1437,7 +1347,6 @@ export default function TenantBillsPage() {
               <Button
                 onClick={handleCreateBill}
                 disabled={creating}
-                className="bg-primary hover:bg-primary/90"
               >
                 {creating ? (
                   <>
@@ -1460,10 +1369,10 @@ export default function TenantBillsPage() {
       {/* Edit Bill Dialog */}
       {canEditBill && (
         <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-          <DialogContent className="sm:max-w-150 max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-h-[90dvh] sm:max-w-150 [&_.text-gray-900]:text-foreground [&_.text-gray-800]:text-foreground [&_.text-gray-700]:text-muted-foreground [&_.text-gray-600]:text-muted-foreground [&_.text-gray-500]:text-muted-foreground [&_.border-gray-200]:border-border">
             <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-gray-900">Edit Bill</DialogTitle>
-              <DialogDescription className="text-gray-700">
+              <DialogTitle>Edit bill</DialogTitle>
+              <DialogDescription>
                 Update bill details for {tenant.fullName}
               </DialogDescription>
             </DialogHeader>
@@ -1484,16 +1393,7 @@ export default function TenantBillsPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-dueDate" className="text-gray-900">Due Date</Label>
-                  <Input
-                    id="edit-dueDate"
-                    type="date"
-                    value={billForm.dueDate}
-                    onChange={(e) => setBillForm({ ...billForm, dueDate: e.target.value })}
-                    className="text-gray-900"
-                  />
-                </div>
+                <FormDatePicker id="edit-dueDate" label="Due date" value={billForm.dueDate} onChange={(dueDate) => setBillForm({ ...billForm, dueDate })} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-description" className="text-gray-900">Description</Label>
@@ -1572,8 +1472,8 @@ export default function TenantBillsPage() {
                 />
               </div>
               {billForm.previousReading && billForm.currentReading && billForm.chargePerUnit && (
-                <div className="bg-gray-50 rounded-lg p-4 space-y-2">
-                  <h4 className="font-semibold text-sm text-gray-900">Calculation Preview</h4>
+                <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-4">
+                  <h4 className="text-sm font-semibold">Calculation preview</h4>
                   <div className="text-sm space-y-1">
                     {(() => {
                       const prev = parseFloat(billForm.previousReading) || 0;
@@ -1626,7 +1526,6 @@ export default function TenantBillsPage() {
               <Button
                 onClick={handleUpdateBill}
                 disabled={updating}
-                className="bg-primary hover:bg-primary/90"
               >
                 {updating ? (
                   <>
@@ -1648,12 +1547,12 @@ export default function TenantBillsPage() {
 
       {/* Pay Bill Dialog */}
       <Dialog open={showPayDialog} onOpenChange={setShowPayDialog}>
-        <DialogContent className="sm:max-w-125">
+        <DialogContent className="sm:max-w-125 [&_.text-gray-900]:text-foreground [&_.text-gray-700]:text-muted-foreground [&_.text-gray-600]:text-muted-foreground [&_.text-gray-500]:text-muted-foreground">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold text-gray-900">
+            <DialogTitle>
               {selectedBillInvoice ? 'Record Bill Invoice Payment' : 'Record Bill Payment'}
             </DialogTitle>
-            <DialogDescription className="text-gray-700">
+            <DialogDescription>
               {selectedBillInvoice 
                 ? `Record payment for bill invoice ${selectedBillInvoice.invoiceNumber}`
                 : `Record payment for ${selectedBill?.type} bill`}
@@ -1661,7 +1560,7 @@ export default function TenantBillsPage() {
           </DialogHeader>
           {(selectedBill || selectedBillInvoice) && (
             <div className="space-y-4 py-4">
-              <div className="bg-gray-50 rounded-lg p-4 space-y-2">
+              <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-2">
                 {selectedBill && (
                   <>
                     <div className="flex justify-between text-sm">
@@ -1726,9 +1625,9 @@ export default function TenantBillsPage() {
                 </p>
               </div>
               {paymentAmount && (
-                <div className="bg-blue-50 rounded-lg p-4">
-                  <p className="text-sm text-gray-600 mb-1">Payment Status:</p>
-                  <p className="text-lg font-bold text-blue-700">
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                  <p className="mb-1 text-sm text-muted-foreground">Payment status:</p>
+                  <p className="text-lg font-bold text-primary">
                     {parseFloat(paymentAmount) >= (
                       selectedBill 
                         ? selectedBill.grandTotal - (selectedBill.amountPaid || 0)
@@ -1759,7 +1658,6 @@ export default function TenantBillsPage() {
             <Button
               onClick={selectedBillInvoice ? handleRecordBillInvoicePayment : handlePayBill}
               disabled={(paying || recordingPayment) || !paymentAmount}
-              className="bg-green-600 hover:bg-green-700"
             >
               {(paying || recordingPayment) ? (
                 <>
@@ -1781,46 +1679,42 @@ export default function TenantBillsPage() {
       {/* Generate Bill Invoice Dialog */}
       {canCreateBillInvoice && (
         <Dialog open={showGenerateInvoiceDialog} onOpenChange={setShowGenerateInvoiceDialog}>
-          <DialogContent className="sm:max-w-125">
-            <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-gray-900">Generate Bill Invoice</DialogTitle>
-              <DialogDescription className="text-gray-700">
+          <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-xl flex-col gap-0 overflow-hidden p-0">
+            <DialogHeader className="shrink-0">
+              <DialogTitle>Generate bill invoice</DialogTitle>
+              <DialogDescription>
                 Create an invoice for {selectedBill?.type} bill
               </DialogDescription>
-              <div className="mt-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getPaymentPolicyColor(tenant.paymentPolicy)}`}>
-                  Payment Policy: {tenant.paymentPolicy}
-                </span>
-              </div>
+              <div className="mt-2"><Badge variant="info">Payment policy: {tenant.paymentPolicy}</Badge></div>
             </DialogHeader>
             {selectedBill && (
-              <div className="space-y-4 py-4">
-                <div className="bg-gray-50 rounded-lg p-4 space-y-2">
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-4">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Bill Type:</span>
-                    <span className="font-medium text-gray-900">{selectedBill.type}</span>
+                    <span>Bill type:</span>
+                    <span className="font-medium">{selectedBill.type}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Units:</span>
-                    <span className="font-medium text-gray-900">{selectedBill.units}</span>
+                    <span>Units:</span>
+                    <span className="font-medium">{selectedBill.units}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Original Total:</span>
-                    <span className="font-medium text-gray-900">Ksh {selectedBill.grandTotal.toLocaleString()}</span>
+                    <span>Original total:</span>
+                    <span className="font-medium">Ksh {selectedBill.grandTotal.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Amount Paid:</span>
-                    <span className="font-medium text-green-600">Ksh {(selectedBill.amountPaid || 0).toLocaleString()}</span>
+                    <span>Amount paid:</span>
+                    <span className="font-medium text-success">Ksh {(selectedBill.amountPaid || 0).toLocaleString()}</span>
                   </div>
-                  <div className="flex justify-between text-sm font-medium border-t pt-2">
-                    <span className="text-gray-900">Remaining Balance:</span>
-                    <span className="font-bold text-blue-600">
+                  <div className="flex justify-between border-t border-border pt-2 text-sm font-medium">
+                    <span>Remaining balance:</span>
+                    <span className="font-bold text-primary">
                       Ksh {(selectedBill.grandTotal - (selectedBill.amountPaid || 0)).toLocaleString()}
                     </span>
                   </div>
                   {(selectedBill.amountPaid || 0) > 0 && (
-                    <div className="bg-yellow-50 border border-yellow-200 rounded p-3 mt-2">
-                      <div className="flex items-center text-sm text-yellow-800">
+                    <div className="mt-2 rounded-md border border-warning/30 bg-warning/10 p-3">
+                      <div className="flex items-center text-sm text-warning">
                         <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
                         </svg>
@@ -1829,32 +1723,21 @@ export default function TenantBillsPage() {
                     </div>
                   )}
                 </div>
+                <FormDatePicker id="invoiceDueDate" label="Due date" value={billInvoiceForm.dueDate} onChange={(dueDate) => setBillInvoiceForm({ ...billInvoiceForm, dueDate })} min={new Date().toISOString().split('T')[0]} required />
                 <div className="space-y-2">
-                  <Label htmlFor="invoiceDueDate" className="text-gray-900">Due Date *</Label>
-                  <Input
-                    id="invoiceDueDate"
-                    type="date"
-                    value={billInvoiceForm.dueDate}
-                    onChange={(e) => setBillInvoiceForm({ ...billInvoiceForm, dueDate: e.target.value })}
-                    min={new Date().toISOString().split('T')[0]}
-                    required
-                    className="text-gray-900"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="invoiceNotes" className="text-gray-900">Notes (Optional)</Label>
+                  <Label htmlFor="invoiceNotes">Notes (optional)</Label>
                   <Textarea
                     id="invoiceNotes"
                     placeholder="Add any additional notes for this invoice..."
                     value={billInvoiceForm.notes}
                     onChange={(e) => setBillInvoiceForm({ ...billInvoiceForm, notes: e.target.value })}
                     rows={3}
-                    className="text-gray-900 placeholder:text-gray-600"
+                    className="placeholder:text-muted-foreground"
                   />
                 </div>
               </div>
             )}
-            <DialogFooter>
+            <DialogFooter className="shrink-0">
               <Button
                 variant="outline"
                 onClick={() => {
@@ -1869,7 +1752,6 @@ export default function TenantBillsPage() {
               <Button
                 onClick={handleGenerateBillInvoice}
                 disabled={generatingInvoice || !billInvoiceForm.dueDate}
-                className="bg-purple-600 hover:bg-purple-700"
               >
                 {generatingInvoice ? (
                   <>
@@ -1889,114 +1771,6 @@ export default function TenantBillsPage() {
         </Dialog>
       )}
 
-      {/* Bill Invoices Dialog */}
-      {canViewBillInvoices && (
-        <Dialog open={showBillInvoicesDialog} onOpenChange={setShowBillInvoicesDialog}>
-          <DialogContent className="sm:max-w-200 max-h-[80vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-gray-900">Bill Invoices</DialogTitle>
-              <DialogDescription className="text-gray-700">
-                Bill invoice history for {tenant.fullName}
-              </DialogDescription>
-              <div className="mt-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getPaymentPolicyColor(tenant.paymentPolicy)}`}>
-                  Payment Policy: {tenant.paymentPolicy}
-                </span>
-              </div>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-3">
-                {billInvoicesLoading ? (
-                  <div className="flex justify-center py-8">
-                    <motion.div
-                      className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full"
-                      animate={{ rotate: 360 }}
-                      transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                    />
-                  </div>
-                ) : billInvoices.length === 0 ? (
-                  <div className="text-center py-8">
-                    <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    <p className="text-gray-700">No bill invoices generated yet</p>
-                  </div>
-                ) : (
-                  billInvoices.map((invoice) => (
-                    <motion.div
-                      key={invoice.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
-                    >
-                      <div className="flex items-start justify-between mb-3">
-                        <div>
-                          <h4 className="font-semibold text-lg text-gray-900">{invoice.invoiceNumber}</h4>
-                          <p className="text-sm text-gray-700">
-                            {invoice.billType} - {new Date(invoice.issueDate).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(invoice.status)}`}>
-                          {invoice.status}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm mb-3">
-                        <div className="bg-gray-50 p-3 rounded">
-                          <p className="text-gray-700 text-xs mb-1">Units</p>
-                          <p className="font-semibold text-gray-900">{invoice.units.toFixed(2)}</p>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded">
-                          <p className="text-gray-700 text-xs mb-1">Rate</p>
-                          <p className="font-semibold text-gray-900">Ksh {invoice.chargePerUnit.toFixed(2)}</p>
-                        </div>
-                        <div className="bg-blue-50 p-3 rounded">
-                          <p className="text-gray-700 text-xs mb-1">Total Amount</p>
-                          <p className="font-semibold text-blue-700">Ksh {invoice.totalAmount.toLocaleString()}</p>
-                        </div>
-                        <div className="bg-green-50 p-3 rounded">
-                          <p className="text-gray-700 text-xs mb-1">Amount Paid</p>
-                          <p className="font-semibold text-green-700">Ksh {invoice.amountPaid.toLocaleString()}</p>
-                        </div>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <div>
-                          <p className="text-sm text-gray-700">Due Date: {new Date(invoice.dueDate).toLocaleDateString()}</p>
-                          <p className={`text-sm font-semibold ${invoice.balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                            Balance: Ksh {invoice.balance.toLocaleString()}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          {invoice.balance > 0 && canRecordBillInvoicePayment && (
-                            <Button
-                              onClick={() => openPayBillInvoiceDialog(invoice)}
-                              size="sm"
-                              className="bg-green-600 hover:bg-green-700 text-white"
-                            >
-                              Pay
-                            </Button>
-                          )}
-                          {canDownloadBillInvoice && (
-                            <Button
-                              onClick={() => handleDownloadBillInvoice(invoice.id, invoice.invoiceNumber)}
-                              variant="outline"
-                              size="sm"
-                            >
-                              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                              </svg>
-                              Download PDF
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </motion.div>
-                  ))
-                )}
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
     </motion.div>
   );
 }

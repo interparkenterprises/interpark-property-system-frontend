@@ -3,14 +3,15 @@
 import { useEffect, useRef } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
-import Sidebar from '@/components/layout/Sidebar'
+import { resolveLandingRoute } from '@/types'
+import AppShell from '@/components/layout/AppShell'
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const { isAuthenticated, isLoading, user, refreshUserData } = useAuth()
+  const { isAuthenticated, isLoading, refreshUserData, user } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
   const hasRefreshed = useRef(false)
@@ -20,7 +21,9 @@ export default function DashboardLayout({
   useEffect(() => {
     // Don't redirect while still loading or if already redirecting
     if (!isLoading && !isRedirecting.current) {
-      if (!isAuthenticated) {
+      if (user?.portal?.portal) {
+        router.replace(resolveLandingRoute(user))
+      } else if (!isAuthenticated) {
         isRedirecting.current = true
         // Store the attempted URL to redirect back after login
         sessionStorage.setItem('redirectAfterLogin', pathname)
@@ -29,43 +32,32 @@ export default function DashboardLayout({
         isRedirecting.current = false
       }
     }
-  }, [isLoading, isAuthenticated, router, pathname])
+  }, [isLoading, isAuthenticated, router, pathname, user])
 
   // Refresh user data only once after initial load, not on every route change
   useEffect(() => {
-    if (isAuthenticated && !isLoading && !hasRefreshed.current) {
+    if (isAuthenticated && !user?.portal?.portal && !isLoading && !hasRefreshed.current) {
       hasRefreshed.current = true
       refreshUserData()
     }
-  }, [isAuthenticated, isLoading, refreshUserData])
+  }, [isAuthenticated, isLoading, refreshUserData, user])
 
   // Show proper loading state
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-900">
+      <div className="flex min-h-dvh items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#005478] mx-auto"></div>
-          <p className="mt-4 text-white">Loading your dashboard...</p>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-border border-t-primary" />
+          <p className="mt-4 text-sm text-muted-foreground">Loading your dashboard...</p>
         </div>
       </div>
     )
   }
 
   // Don't render anything if not authenticated (will redirect)
-  if (!isAuthenticated) {
+  if (!isAuthenticated || user?.portal?.portal) {
     return null
   }
 
-  return (
-    <div className="flex h-screen bg-slate-950">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-950">
-        <main className="flex-1 overflow-x-hidden overflow-y-auto bg-slate-950">
-          <div className="container mx-auto px-4 pb-8 pt-20 sm:px-6 md:px-6 md:py-8">
-            {children}
-          </div>
-        </main>
-      </div>
-    </div>
-  )
+  return <AppShell>{children}</AppShell>
 }

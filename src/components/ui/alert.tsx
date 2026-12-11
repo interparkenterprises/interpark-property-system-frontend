@@ -1,34 +1,28 @@
-import React from 'react';
+import * as React from 'react'
+import { cn } from '@/lib/utils'
 
-interface AlertProps {
-  children: React.ReactNode;
-  className?: string;
-  variant?: 'default' | 'destructive';
+type AlertVariant = 'default' | 'info' | 'success' | 'warning' | 'destructive'
+
+const variants: Record<AlertVariant, string> = {
+  default: 'border-border bg-card text-card-foreground',
+  info: 'border-primary/25 bg-primary/8 text-foreground',
+  success: 'border-success/25 bg-success/8 text-foreground',
+  warning: 'border-warning/25 bg-warning/8 text-foreground',
+  destructive: 'border-destructive/25 bg-destructive/8 text-foreground',
 }
 
-export const Alert: React.FC<AlertProps> = ({
-  children,
-  className = '',
-  variant = 'default',
-}) => {
-  const variantClasses =
-    variant === 'destructive'
-      ? 'border-red-200 bg-red-50 text-red-800'
-      : 'border-gray-200 bg-gray-50 text-gray-800';
+export interface AlertProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: AlertVariant
+}
 
-  return (
-    <div
-      role="alert"
-      className={`rounded-md border px-4 py-3 text-sm ${variantClasses} ${className}`}
-    >
-      {children}
-    </div>
-  );
-};
+export function Alert({ variant = 'default', className, ...props }: AlertProps) {
+  return <div role="alert" className={cn('relative rounded-md border px-4 py-3 text-sm', variants[variant], className)} {...props} />
+}
 
-export const AlertDescription: React.FC<{ children: React.ReactNode; className?: string }> = ({
-  children,
-  className = '',
-}) => {
-  return <div className={`leading-relaxed ${className}`}>{children}</div>;
-};
+export function AlertTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
+  return <h4 className={cn('mb-1 font-medium leading-none', className)} {...props} />
+}
+
+export function AlertDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
+  return <p className={cn('leading-5 text-muted-foreground', className)} {...props} />
+}

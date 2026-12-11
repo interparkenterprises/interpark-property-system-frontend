@@ -1,0 +1,36 @@
+{
+  "name": "@interpark/pdf",
+  "version": "0.3.1",
+  "description": "Shared Interpark React-PDF document components",
+  "type": "module",
+  "files": ["dist", "assets"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "node": "./dist/node.js"
+    }
+  },
+  "imports": {
+    "#pdf-assets": {
+      "browser": "./dist/assets.browser.js",
+      "node": "./dist/assets.node.js",
+      "default": "./dist/assets.browser.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@react-pdf/renderer": "4.9.2",
+    "react": "19.2.0"
+  }
+}

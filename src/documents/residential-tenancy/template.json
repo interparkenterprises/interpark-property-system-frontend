@@ -1,0 +1,374 @@
+{
+  "cover": [
+    "DATED the {{agreementDay}} DAY OF {{agreementMonth}} {{agreementYear}}",
+    "TENANCY AGREEMENT",
+    "IN RESPECT OF HOUSE NO. {{unitReference}}",
+    "THE BUILDING CHRISTENED AS “{{propertyName}}”",
+    "between",
+    "{{landlordName}}",
+    "(the “Landlord”)",
+    "and",
+    "{{tenantName}}",
+    "(the “Tenant”)"
+  ],
+  "form": {
+    "registryLabels": [
+      "Date Received",
+      "Presentation Book ",
+      "Official Fees Paid"
+    ],
+    "registryBlanks": [
+      "…………………………….",
+      "No. ……………………..",
+      "Kshs."
+    ],
+    "heading": [
+      "Form LRA 62 (r. 76(1))",
+      "REPUBLIC OF KENYA",
+      "THE LAND REGISTRATION ACT",
+      "THE LAND REGISTRATION (GENERAL) REGULATIONS, 20I7",
+      "TENANCY AGREEMENT"
+    ],
+    "intro": "THIS TENANCY AGREEMENT is made on the {{agreementDay}} day of {{agreementMonth}} {{agreementYear}}"
+  },
+  "terms": [
+    [
+      "Landlord",
+      [
+        "{{landlordName}} of Post Office Box {{landlordBox}} in the Republic of Kenya (the “Landlord” which expression shall where the context so requires include the Landlord’s personal representatives and assigns)"
+      ]
+    ],
+    [
+      "Tenant",
+      [
+        "{{tenantName}} of Post Office Box Number {{tenantBox}} in the said Republic (the “Tenant” which expression shall where the context so requires include the Tenant’s personal representatives and assigns)"
+      ]
+    ],
+    [
+      "Premises",
+      [
+        "House/Apartment No. {{unitReference}} on the {{floor}} Floor of the building christened as {{propertyName}}"
+      ]
+    ],
+    [
+      "Term",
+      [
+        "One (1) year from the 1st day of {{termMonthYear}}",
+        "The Landlord shall at his absolute discretion renew this Tenancy Agreement on the same terms contained herein for a further Term of one (1) year at a rent to be determined by the Landlord."
+      ]
+    ],
+    [
+      "Rents",
+      [
+        "The monthly rent for the Premises shall be Kenya Shilling {{rentWords}}",
+        "(Kshs. {{rent}}/=) payable monthly in advance not later than the 5th day of every month in cleared funds without any setoff, deductions or counterclaims whatsoever"
+      ]
+    ],
+    [
+      "Deposit",
+      [
+        "On the commencement of the Term, Tenant shall pay to the Landlord, and maintain throughout the Term, Deposit of Rent of the sum of Kenya Shillings {{depositWords}} equivalent to one month rent, Water Deposit of Kenya Shillings Two Thousand and Five Hundred (Kshs. 2,500/=) and Electricity Deposit of Kenya Shillings One Thousand (Kshs. 1,000/=).",
+        "The Deposit shall be retained by the Landlord as security for the due performance by the Tenant of the Tenant’s obligations under this Tenancy Agreement. The Deposit is refundable without interest to the Tenant after the expiry of the Tenancy Agreement and yield up of the Premises in accordance with the covenants contained in this Agreement less any outstandings that may be due by the Tenant to the Landlord, PROVIDED THAT the Landlord may apply the deposit to redecorate, repaint, varnish and or polish the house or to repair plumbing and electrical installations of the Premises to the same state as they were at the commencement of the Term.",
+        "The Deposit shall not be utilised by the Tenant on account of the payment of Rent, water or electricity bills for any month (or longer period) of the Term."
+      ]
+    ],
+    [
+      "Service Charge",
+      [
+        "The Landlord shall provide the Tenant with water, and engage a private garbage collector to collect and dispose off garbage from the Premises.",
+        "The Tenant shall pay to the Landlord Kenya Shillings {{waterRateWords}} (Kshs. {{waterRate}}/=) on account of water bills per cubic meter and Kenya Shillings Two Hundred (Kshs. 200/=) on account of garbage collection fees in cleared funds without any set off , deductions or counterclaims whatsoever (together hereinafter referred to as “Service Charge”).",
+        "Service Charge shall be paid together with, and in addition to the monthly rent reserved herein.",
+        "In the event the cost of providing water and garbage collection services increases beyond the amount set forth herein, the Tenant shall reimburse such increase to the Landlord by an increase of the Service Charge payable per month to correspond with the amount of increase of the Service Charge."
+      ]
+    ]
+  ],
+  "intro": [
+    "WHEREAS:",
+    "The Landlord has agreed with the Tenant to grant to the Tenant a tenancy over the Premise for the Term at the Rent and subject to the covenants agreements conditions restrictions stipulations and provisions hereinafter contained.",
+    "NOW THIS TENANCY AGREEMENT WITNESSES AS FOLLOWS:"
+  ],
+  "clauses": [
+    {
+      "number": "1.",
+      "text": "The Landlord as the legal and or beneficial owner of the Premises HEREBY LEASES to the Tenant the Premises for the Term subject to the payment of Rent and subject to the conditions set out in this Tenancy Agreement;"
+    },
+    {
+      "number": "2.",
+      "text": "The Tenant HEREBY COVENANTS with the Landlord:-"
+    },
+    {
+      "number": "2.1.",
+      "text": "To pay the Rent, Deposit and Service Charge in the manner aforesaid in cleared funds without any deductions , setoff or counterclaim whatsoever to the following bank account, or to such other bank account as the Landlord shall notify the Tenant in writing:",
+      "payment": true
+    },
+    {
+      "number": "2.2.",
+      "text": "The Tenant shall not withhold the payment of Rent or any other amount payable in terms of this Tenancy Agreement for any reason whatsoever and/or to attach any condition to any payment;"
+    },
+    {
+      "number": "2.3.",
+      "text": "To be responsible for, and to pay all water and electricity charges which become or shall be payable in respect of the Premises during the Term, and to indemnify and keep indemnified the Landlord for the same;"
+    },
+    {
+      "number": "2.4.",
+      "text": "The Landlord shall be entitled in his discretion to appropriate any payment received from the Tenant towards the payment of any debt owing by the Tenant to the Landlord in terms of this Tenancy Agreement;"
+    },
+    {
+      "number": "2.5.",
+      "text": "The Landlord shall not be responsible for any disruption or stoppage of water, electricity or other utility supply to the Premises;"
+    },
+    {
+      "number": "2.6.",
+      "text": "To co-operate in the management of the Premises and adhere to any rules and regulations that the Landlord may from time to time determine;"
+    },
+    {
+      "number": "2.7.",
+      "text": "To repair and keep in good and substantial repair and condition the interior of the Premises and every part thereof and when necessary to replace any of the Landlord’s fixtures and fittings which may be or become beyond repair with new ones which are similar in type and quality;"
+    },
+    {
+      "number": "2.8.",
+      "text": "Not to make nor permit to be made alterations in or additions to the said Premises nor to erect any fixtures therein nor drive any nails, screws, bolts or wedges in the floors, walls or ceilings thereof without the consent in writing of the Landlord first obtained and on termination of the tenancy to make good the removal of any such nails, screws, bolts or wedges;"
+    },
+    {
+      "number": "2.9.",
+      "text": "To permit the Landlord, his agent/s, workmen or servants at all reasonable times on notice (whether oral or written) to enter upon the Premises or any part thereof and exercise structural or other repairs to the Premises or to the electrical circuits, water pipes and drainage system or other repairs which the Landlord is responsible to carry out hereunder;"
+    },
+    {
+      "number": "2.10.",
+      "text": "To use the Premises for private residential purposes only for one (1) family and not carry out any form of business or use them as a boarding house or any other unauthorised purpose or illegal or immoral;"
+    },
+    {
+      "number": "2.11.",
+      "text": "Not to transfer, lease, charge or sub-let the Premises or any part thereof during the period of the tenancy;"
+    },
+    {
+      "number": "2.12.",
+      "text": "To use electricity or gas cookers, and not to use charcoal, wood or any other means of cooking or lighting within the building;"
+    },
+    {
+      "number": "2.13.",
+      "text": "To be responsible for all damage which is incurred as a result of negligence or wilful act or default of the Tenant on the Premises including the walls, ceilings, floors, windows and door and to repair the same at its own expense which costs and expenses shall not be deductible from the Rent;"
+    },
+    {
+      "number": "2.14.",
+      "text": "At all times to comply with the conditions of insurance of the Landlord in respect of the Premises (being structural insurance) and NOT to do or permit or suffer to be done anything whereby any Insurance of the Premises against loss or damage by fire or any other risk insured against may be void or violable or whereby the rate of premium for any such insurance may be increased and to repay to the Landlord all sums paid by way of increased premium and all expenses incurred by him in or about the renewal of any such policy rendered necessary by a breach of this covenant and all such payments shall be added to the rent hereinbefore reserved and be recovered as rent. The Tenant shall be responsible for effecting and paying for his or her own house contents insurance;"
+    },
+    {
+      "number": "2.15.",
+      "text": "Not to do or permit or suffer to be done anything in or upon the Premises or any part thereof which may at any time be or become or shall in the sole opinion of the Landlord be considered a nuisance or annoyance to the neighbours or injurious or detrimental to the reputation of the Premises;"
+    },
+    {
+      "number": "2.16.",
+      "text": "Not to deposit or permit to be deposited any waste rubbish or refuse on or in any part of the Building other than in the refuse chute or receptacles designated for that purpose;"
+    },
+    {
+      "number": "2.17.",
+      "text": "Not to use or suffer to be used any of the lavatories, sinks and water closets for the disposal of refuse or for any purpose which may cause a blockage;"
+    },
+    {
+      "number": "2.18.",
+      "text": "To comply with the notices and demands issued to or served upon the Tenant as soon as reasonably practical but in any event within 14 days of such notice or as specified in the notice;"
+    },
+    {
+      "number": "2.19.",
+      "text": "The Tenant covenants with the Landlord that he/she has inspected the Premises at the commencement of the Term and satisfied himself/ herself that the Premises is in a good state of repair and decoration, and that the Landlord shall not be required to carry out any decoration or repair of the Premises or to replace any fixture or fitting therein;"
+    },
+    {
+      "number": "2.20.",
+      "text": "At the expiration of the Term, unless the Term is extended or renewed by the Landlord, to yield up the Premises to the Landlord in good and substantial repair and condition in accordance with the covenants contained herein;"
+    },
+    {
+      "number": "2.21.",
+      "text": "In the last month of the Term (howsoever determined) to redecorate the Premises to the same state as at the commencement of the Term, fair wear and tear excepted;"
+    },
+    {
+      "number": "3.",
+      "text": "The Landlord HEREBY COVENANTS with the Tenant to permit the Tenant paying the Rent and Service Charge hereby reserved and performing and observing all agreements terms and conditions herein contained or implied and on their part to be performed and observed shall and may peacefully and quietly hold possess and enjoy the Premises during the Term without any interruptions from or by the Landlord or any person claiming on his behalf."
+    },
+    {
+      "number": "4.",
+      "text": "IT IS HEREBY AGREED that:"
+    },
+    {
+      "number": "4.1.",
+      "text": "If the Rent or any other amount due hereunder shall be in arrears for more than fourteen (14) days after the same has become due and payable, whether demanded or not, or if the Tenant shall fail to perform and observe any of the agreements herein contained or implied and have not complied with any notices in respect of such breach or non-payment, it shall be lawful for the Landlord at any time thereafter to terminate the Agreement, re-enter into the Premises and to again repossess the same without prejudice to any right of action or remedy of the Landlord in respect of any antecedent breach of any of the covenants herein contained or implied or take whatever action it deems fit to recover such arrears or to remedy such breach;"
+    },
+    {
+      "number": "4.2.",
+      "text": "The Tenant shall indemnify the Landlord on an unqualified indemnity basis against all liability in respect of all proceedings damages penalties costs losses expenses claims and demands of whatsoever nature and in respect of any act, omission, or default of the Tenant or the respective Tenant’s invitees or visitors;"
+    },
+    {
+      "number": "4.3.",
+      "text": "In the event the Rent shall be in arrears or if any such payment is dishonoured then interest shall be charged on any outstanding amount at the rate of eighteen percent (18%) per month from the date when such sums become due and payable until payment thereof in full both days inclusive;"
+    },
+    {
+      "number": "4.4.",
+      "text": "The receipt by the Landlord of any rents with knowledge of the breach of, and the failure of the Landlord to seek redress for breach of, or to insist on strict performance of any covenant agreement condition restriction stipulation or provision of this Tenancy Agreement shall not be deemed to be a waiver of such breach nor shall the failure of the Landlord to enforce any such rule or regulation as aforesaid against the Tenant be deemed to be a waiver of any such rules and regulations;"
+    },
+    {
+      "number": "4.5.",
+      "text": "No provision of this Tenancy Agreement shall be deemed to have been waived unless the waiver be expressly made by the Landlord in writing;"
+    },
+    {
+      "number": "4.6.",
+      "text": "If the Tenant shall make default in paying any sum required to be paid pursuant hereto (including without limitation, the Rent and Service Charge) such sum shall be recoverable (whether formally demanded or not) as if rent in arrears and the power of the Landlord to distrain upon the Premises for rent in arrears including any such sum as aforesaid shall extend to and include any Tenant’s chattels, fixtures and fittings not otherwise distrainable by law which may from time to time be thereon;"
+    },
+    {
+      "number": "4.7.",
+      "text": "The Tenant irrevocably appoints the Landlord to be the Tenant’s agent to store or dispose of any effects left by the Tenant on the Premises for more than ten (10) days of the Tenant vacating the Premises after the determination of the Term on such terms as the Landlord in his sole discretion deems fit;"
+    },
+    {
+      "number": "4.8.",
+      "text": "The Tenant shall fully indemnify the Landlord, and shall keep the Landlord fully indemnified against all actions, proceedings, claims, demands, losses, costs, expenses, damages, liability arising in any way directly or indirectly out of any action of the Tenant or breach of any of the obligations of the Tenant under this Tenancy Agreement;"
+    },
+    {
+      "number": "4.9.",
+      "text": "Any notice or demand required to be given to or served on a Party under this Tenancy Agreement shall be validly made, given or served if addressed to the Party and delivered personally, sent via the last known email address or sent by registered post or delivered to the Premises;"
+    },
+    {
+      "number": "4.10.",
+      "text": "A notice or demand shall be deemed shall be deemed to have been duly served forthwith on delivery or transmission of email or 96 hours after the letter containing the same is sent;"
+    },
+    {
+      "number": "4.11.",
+      "text": "Each Party has been free to secure, and has secured independent legal advise as to the nature and effects of this Tenancy Agreement;"
+    },
+    {
+      "number": "4.12.",
+      "text": "This Tenancy Agreement constitutes the entire agreement between the Parties in respect of the matters dealt with herein and supersedes cancels and nullifies any previous agreement or arrangement between the Parties in relation to such matters notwithstanding the terms of any such agreement or arrangement including any terms as to any rights or provisions expressed to survive termination;"
+    },
+    {
+      "number": "4.13.",
+      "text": "No provision of this Tenancy Agreement shall be waived or varied by either Party hereto except in writing;"
+    },
+    {
+      "number": "4.14.",
+      "text": "The rule known as contra proferentem rule shall not apply to the construction and interpretation of this Agreement."
+    },
+    {
+      "number": "5.",
+      "text": "The Landlord or its agents shall not be liable for any loss or damage or injury to the Tenant their employees agents licensees visitors or invitees of the Premises or any such persons caused by or resulting from or arising out of:"
+    },
+    {
+      "number": "5.1.",
+      "text": "Any defects in the buildings including the Premises or any defective or negligent working construction or maintenance of the lighting or other parts of the structure or equipment of the Premises;"
+    },
+    {
+      "number": "5.2.",
+      "text": "Any act or default (negligent or otherwise) of the Landlord its employees or agents;"
+    },
+    {
+      "number": "5.3.",
+      "text": "Any lack or shortage of electricity water or drainage;"
+    },
+    {
+      "number": "5.4.",
+      "text": "Any burglary or theft or break-in;"
+    },
+    {
+      "number": "5.5.",
+      "text": "Any fire or explosion howsoever occurring;"
+    },
+    {
+      "number": "5.6.",
+      "text": "Any falling plaster rain or leaks;"
+    },
+    {
+      "number": "",
+      "text": "AND the Tenants shall indemnify the Landlord against all or any actions claims or proceedings by the Tenants’ employees servants invitees visitors licensees and others claiming through the Tenants in respect of such damage or loss or injury;"
+    },
+    {
+      "number": "6.",
+      "text": "The Tenant and the Landlord shall each be entitled to terminate this Agreement upon giving the other party one (1) calendar month’s written notice of their intention to do so and at the expiration of such period of notice this Agreement shall cease and determine but without prejudice to any right of action accrued to either party during the currency of the Agreement PROVIDED ALWAYS that the Landlord may terminate this Agreement with immediate effect if there is an existing breach or non-observance of any of the agreements conditions and stipulations and provisions on the part of the Tenant herein contained. Where the Tenant gives a termination notice shorter than one calendar month, the Tenant shall pay to the Landlord a sum equivalent to one month rent in lieu of the notice;"
+    },
+    {
+      "number": "7.",
+      "text": "If the Tenant after notice in writing given to it by the Landlord requiring it to carry out any work or repair or redecoration for which it is lawfully liable shall fail to commence and diligently proceed with such works within thirty (30) days it shall be lawful for the Landlord giving such notice to carry out and execute such works and the cost thereof shall be a debt due from the Tenant and be forthwith recoverable by action or additional to the Rent;"
+    },
+    {
+      "number": "8.",
+      "text": "Any dispute, difference or question whatsoever which may arise between the parties including the interpretation of rights and liabilities of either party shall first be referred to negotiation prior to a court of competent jurisdiction;"
+    },
+    {
+      "number": "9.",
+      "text": "The provisions of Part VI of The Land Act 2012 shall apply as may have been varied or amended in this Agreement;"
+    }
+  ],
+  "bank": [
+    [
+      "Bank:",
+      [
+        "{{bank}}"
+      ]
+    ],
+    [
+      "Account Name:",
+      [
+        "{{accountName}}"
+      ]
+    ],
+    [
+      "Account Number:",
+      [
+        "{{accountNumber}}"
+      ]
+    ],
+    [
+      "Branch",
+      [
+        "{{branch}}"
+      ]
+    ],
+    [
+      "Swift Code",
+      [
+        "{{swiftCode}}"
+      ]
+    ]
+  ],
+  "mpesa": [
+    "Mpesa Payment:",
+    "Paybill Number {{paybill}}",
+    "Account: {{paybillAccount}}"
+  ],
+  "execution": "IN WITNESS WHEREOF this Tenancy Agreement is executed as a deed by the Parties hereto the day and year mentioned above.",
+  "signatures": [
+    {
+      "lines": [
+        "SIGNED by the Landlord the said )",
+        "{{landlordName}} )",
+        "in the presence of:- )* …………………………………………………",
+        ")",
+        ")",
+        "Advocate )",
+        ")",
+        ")"
+      ],
+      "certificate": [
+        "Certificate of Verification under Section 45 of the Land Registration Act",
+        "I CERTIFY that {{landlordName}} appeared before me on {{landlordCertificationDate}} and being known to me acknowledged the above signature or mark to be his and that he had freely and voluntarily executed this instrument and understood its contents.",
+        "………………………………………………………………",
+        "Name and signature of person certifying"
+      ]
+    },
+    {
+      "lines": [
+        "SIGNED by the Tenant the said )",
+        ")",
+        "{{tenantName}} )",
+        "in the presence of:- )* …………………………………",
+        ")",
+        ") ID No. {{tenantId}}",
+        "Advocate )",
+        ") PIN No. {{tenantPin}}",
+        ")"
+      ],
+      "certificate": [
+        "Certificate of Verification under Section 45 of the Land Registration Act",
+        "I CERTIFY that {{tenantName}} appeared before me on {{tenantCertificationDate}} and being known to me/being identified by *{{tenantIdentifiedBy}} of {{tenantIdentifierAddress}} acknowledged the above signature or mark to be his/hers and that he/she had freely and voluntarily executed this instrument and understood its contents.",
+        "………………………………………………………………",
+        "Name and signature of person certifying"
+      ]
+    }
+  ]
+}
