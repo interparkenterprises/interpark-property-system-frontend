@@ -7,6 +7,7 @@ import { PaymentReceiptDocument } from '@/documents/financial/PaymentReceiptDocu
 import { TenantBillPaymentReportDocument } from '@/documents/financial/TenantBillPaymentReportDocument'
 import { comprehensiveTenantReportData } from '@/documents/financial/comprehensiveTenantReportData'
 import type { TenantPaymentReportData } from '@interpark/pdf'
+import type { PreparedPaymentReceipt } from '@/lib/preparedPaymentReceipt'
 import type { PreparedTenantPaymentReport } from '@/lib/preparedTenantPaymentReport'
 import { renderComprehensiveTenantReportBlob, renderTenantPaymentReportBlob, renderUtilityBillInvoiceBlob } from '@interpark/pdf/browser'
 import { DailyOperationsReportDocument } from '@/documents/reports/DailyOperationsReportDocument'
@@ -50,14 +51,27 @@ export async function createCombinedArrearsReportPdf(property: Property, arrears
   return pdf(<CombinedArrearsReportDocument property={property} arrears={arrears} overdue={overdue} filterDays={filterDays} />).toBlob()
 }
 
-export function paymentReceiptData(report: PaymentReport, tenant?: Tenant | null): FinancialDocumentData {
+export function paymentReceiptData(receipt: PreparedPaymentReceipt): FinancialDocumentData {
+  const metadata: FinancialDocumentData['metadata'] = [
+    ['Receipt no.', receipt.receiptNumber], ['Payment period', receipt.paymentPeriod],
+    ['Date paid', financialDate(receipt.paymentDate)], ['Status', receipt.status],
+    ['Date issued', financialDate(receipt.issuedAt)], ['Payment method', receipt.paymentMethod],
+  ]
+  if (receipt.creditUsed > 0) metadata.push(['Credit applied', financialMoney(receipt.creditUsed)])
+  if (receipt.overpaymentAmount > 0) metadata.push(['Overpayment', financialMoney(receipt.overpaymentAmount)])
   return {
-    title: 'Payment receipt', subtitle: report.paymentPeriod || undefined,
-    recipient: [tenant?.fullName || report.tenant?.fullName || '—', tenant?.unit?.property?.name || report.tenant?.unit?.property?.name || '—', `Unit ${tenant?.unit?.unitNo || report.tenant?.unit?.unitNo || '—'}`],
-    metadata: [['Receipt no.', report.receiptNumber || report.id], ['Payment period', report.paymentPeriod], ['Date paid', financialDate(report.datePaid)], ['Status', report.status]],
-    lines: [{ description: 'Payment received', detail: report.paymentPeriod ? `Payment period: ${report.paymentPeriod}` : undefined, amount: report.amountPaid }],
-    summary: [['Total due', report.totalDue], ['Amount received', report.amountPaid], ['Outstanding balance', report.arrears]],
-    note: report.notes || undefined,
+    title: 'Payment receipt', subtitle: receipt.paymentPeriod || undefined,
+    recipient: [receipt.tenantName, receipt.propertyName, `Unit ${receipt.unitNo || '—'}`],
+    metadata,
+    lines: [
+      { description: 'Payment received', detail: receipt.paymentPeriod ? `Payment period: ${receipt.paymentPeriod}` : undefined, amount: receipt.amountReceived },
+      ...receipt.invoices.map(invoice => ({
+        description: invoice.reference,
+        detail: `${invoice.paymentPeriod ? `${invoice.paymentPeriod} · ` : ''}Monthly amount ${financialMoney(invoice.monthlyAmount)} · Paid to date ${financialMoney(invoice.amountPaid)} · Remaining balance ${financialMoney(invoice.remainingBalance)} · ${invoice.status}`,
+      })),
+    ],
+    summary: [['Total due', receipt.totalDue], ['Amount received', receipt.amountReceived], ['Outstanding balance', receipt.outstandingBalance]],
+    note: receipt.notes || undefined,
   }
 }
 

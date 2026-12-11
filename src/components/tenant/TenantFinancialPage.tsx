@@ -26,7 +26,8 @@ import { billInvoicesAPI, demandLettersAPI, invoicesAPI, paymentsAPI, tenantsAPI
 import { createInvoicePdf } from '@/lib/invoicePdf'
 import { downloadBlob as saveBlob } from '@/lib/documentDownload'
 import { createPaymentReceiptPdf, paymentReceiptData } from '@/lib/financialPdf'
-import { invoiceFilename, receiptFilename } from '@/lib/financialFilename'
+import { financialFilename, invoiceFilename, receiptFilename } from '@/lib/financialFilename'
+import { isReceiptSnapshotUnavailable, readPreparedPaymentReceipt } from '@/lib/preparedPaymentReceipt'
 import { requireTenantDownloadPermission } from '@/lib/tenantReportDownload'
 import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload'
 import { formatExactKes } from '@/lib/numberFormat'
@@ -173,9 +174,6 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
         const invoice = row as Invoice
         const fullInvoice = await invoicesAPI.getInvoiceById(invoice.id)
         saveBlob(await createInvoicePdf(fullInvoice), invoiceFilename(fullInvoice))
-      } else if (kind === 'payment-reports') {
-        const report = row as PaymentReport
-        saveBlob(await createPaymentReceiptPdf(paymentReceiptData(report, tenant)), receiptFilename(report, tenant))
       } else if (kind === 'bill-invoices') {
         await downloadUtilityBillInvoice(row.id)
       } else {
@@ -211,15 +209,42 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
     }
   }
 
+  async function downloadIssuedReceipt(report: PaymentReport) {
+    try {
+      setBusyId(report.id)
+      requireTenantDownloadPermission(await refreshAccess(), PermissionCode.DOWNLOAD_PAYMENT_RECEIPT)
+      const blob = await paymentsAPI.downloadReceipt(report.id)
+      if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('The issued receipt PDF is unavailable.')
+      saveBlob(blob, receiptFilename(report, tenant))
+      toast.success('Issued receipt download started')
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : 'Issued receipt download failed')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   async function downloadReceipt(report: PaymentReport) {
     if (!canDownloadReceipt) return
     try {
       setBusyId(report.id)
       requireTenantDownloadPermission(await refreshAccess(), PermissionCode.DOWNLOAD_PAYMENT_RECEIPT)
-      const [reportTenant, payments] = await Promise.all([tenantsAPI.getById(tenantId), paymentsAPI.getAllPaymentsByTenant(tenantId)])
-      const current = payments.find(payment => payment.id === report.id && (payment.receiptUrl || payment.receiptNumber))
-      if (reportTenant?.id !== tenantId || !current) throw new Error('This receipt is unavailable for the selected tenant.')
-      saveBlob(await createPaymentReceiptPdf(paymentReceiptData(current, reportTenant)), receiptFilename(current, reportTenant))
+      const response = await paymentsAPI.getPreparedReceipt(report.id, tenantId)
+      if (response.status === 404 && isReceiptSnapshotUnavailable(response.data)) {
+        toast.info('Prepared data is unavailable for this receipt.', {
+          description: 'The original issued PDF is available to download.',
+          action: { label: 'Download issued PDF', onClick: () => void downloadIssuedReceipt(report) },
+        })
+        return
+      }
+      if (response.status === 403) throw new Error('You do not have permission to download this receipt.')
+      if (response.status === 404) throw new Error('This receipt is unavailable for the selected tenant.')
+      const propertyId = tenant?.unit?.propertyId ?? tenant?.unit?.property?.id
+      const prepared = readPreparedPaymentReceipt(response.data, report.id, tenantId, propertyId)
+      const filename = financialFilename({
+        property: prepared.propertyName, tenant: prepared.tenantName, documentType: 'PaymentReceipt', period: prepared.filenamePeriod,
+      })
+      saveBlob(await createPaymentReceiptPdf(paymentReceiptData(prepared)), filename)
       toast.success('Receipt download started')
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : 'Receipt download failed')

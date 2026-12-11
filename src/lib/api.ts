@@ -1241,6 +1241,14 @@ export const paymentsAPI = {
       throw new Error(message);
     }
   },
+  getPreparedReceipt: async (paymentReportId: string, tenantId: string) => {
+    const response = await api.get<unknown>(`/payments/${encodeURIComponent(paymentReportId)}/receipt`, {
+      params: { format: 'json', tenantId },
+      validateStatus: status => status === 200 || status === 403 || status === 404,
+    });
+    return { status: response.status, data: response.data };
+  },
+
     // NEW: Download receipt for a payment
   downloadReceipt: async (paymentReportId: string): Promise<Blob> => {
     try {
