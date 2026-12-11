@@ -1039,14 +1039,31 @@ export const paymentsAPI = {
   },
 
   getAllPaymentsByTenant: async (tenantId: string): Promise<PaymentReport[]> => {
-    const firstPage = await api.get(`/payments/tenant/${tenantId}`, { params: { page: 1, limit: 100 } });
-    if (!firstPage.data?.success) throw new Error(firstPage.data?.message || 'Invalid response from server');
-    const reports = firstPage.data.data || [];
-    const totalPages = Number(firstPage.data.meta?.totalPages || 1);
-    if (totalPages <= 1) return reports;
-
-    const remainingPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => api.get(`/payments/tenant/${tenantId}`, { params: { page: index + 2, limit: 100 } })));
-    return [...reports, ...remainingPages.flatMap((response) => response.data?.data || [])];
+    const loadPage = async (page: number) => {
+      const { data } = await api.get<{ success: boolean; data: PaymentReport[]; meta: { page: number; total: number; totalPages: number } }>(
+        `/payments/tenant/${tenantId}`, { params: { page, limit: 100 } },
+      );
+      if (data?.success !== true || !Array.isArray(data.data) || data.meta?.page !== page ||
+        !Number.isSafeInteger(data.meta.total) || data.meta.total < 0 ||
+        !Number.isSafeInteger(data.meta.totalPages) || data.meta.totalPages < 0) {
+        throw new Error('The server did not return a complete payment history page.');
+      }
+      return data;
+    };
+    const first = await loadPage(1);
+    const reports = [...first.data];
+    for (let page = 2; page <= first.meta.totalPages; page += 1) {
+      const next = await loadPage(page);
+      if (next.meta.total !== first.meta.total || next.meta.totalPages !== first.meta.totalPages) {
+        throw new Error('Payment history changed during the download. Please retry.');
+      }
+      reports.push(...next.data);
+    }
+    if (reports.length !== first.meta.total || new Set(reports.map(report => report.id)).size !== reports.length ||
+      reports.some(report => !report.id || report.tenantId !== tenantId)) {
+      throw new Error('The server did not return the complete tenant payment history.');
+    }
+    return reports;
   },
 
   previewPayment: async (tenantId: string, options: { includeCredit?: boolean; paymentPeriod?: string } = {}): Promise<PaymentPreview> => {

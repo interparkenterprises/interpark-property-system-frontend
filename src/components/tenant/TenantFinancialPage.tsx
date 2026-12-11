@@ -7,6 +7,7 @@ import { ArrowLeft, Download, FileText, ReceiptText, RefreshCw, Trash2 } from 'l
 import { toast } from 'sonner'
 
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider'
+import { useAuth } from '@/context/AuthContext'
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext'
 import { WhatsAppSendButton } from '@/components/tenant/WhatsAppSendButton'
 import { Badge } from '@/components/ui/badge'
@@ -24,8 +25,9 @@ import { FormDatePicker } from '@/components/ui/form-date-picker'
 import { billInvoicesAPI, demandLettersAPI, invoicesAPI, paymentsAPI, tenantsAPI } from '@/lib/api'
 import { createInvoicePdf } from '@/lib/invoicePdf'
 import { downloadBlob as saveBlob } from '@/lib/documentDownload'
-import { createPaymentReceiptPdf, createTenantPaymentReportPdf, paymentReceiptData, tenantPaymentReportData } from '@/lib/financialPdf'
-import { invoiceFilename, receiptFilename, tenantReportFilename } from '@/lib/financialFilename'
+import { createPaymentReceiptPdf, paymentReceiptData } from '@/lib/financialPdf'
+import { invoiceFilename, receiptFilename } from '@/lib/financialFilename'
+import { requireTenantDownloadPermission } from '@/lib/tenantReportDownload'
 import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload'
 import { formatExactKes } from '@/lib/numberFormat'
 import { BillInvoice, DemandLetter, Invoice, PaymentReport, PermissionCode, Tenant } from '@/types'
@@ -58,6 +60,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const tenantDetailsHref = `/properties/${tenantId}/tenant-details`
   const meta = pageMeta[kind]
   const { permissions, isAdmin, isManager, hasPermission } = useGlobalPermissions()
+  const { refreshAccess } = useAuth()
   const [tenant, setTenant] = useState<Tenant | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
@@ -70,7 +73,6 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const [partialNotes, setPartialNotes] = useState('')
   const [payingBillInvoice, setPayingBillInvoice] = useState<BillInvoice | null>(null)
   const [billPaymentAmount, setBillPaymentAmount] = useState('')
-  const [downloadingAll, setDownloadingAll] = useState(false)
 
   const canView = isAdmin || isManager || ({
     invoices: hasPermission(PermissionCode.VIEW_INVOICES) || hasPermission(PermissionCode.CREATE_INVOICES) || hasPermission(PermissionCode.DOWNLOAD_INVOICES),
@@ -97,7 +99,6 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
     'overdue-invoices': hasPermission(PermissionCode.DOWNLOAD_INVOICES),
   } satisfies Record<TenantFinancialPageKind, boolean>)[kind]
   const canDownloadReceipt = isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_PAYMENT_RECEIPT)
-  const canDownloadAggregatePaymentReport = isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_PAYMENT_REPORT)
 
   usePublishNotificationProperty('tenant', tenant?.id, tenant?.unit?.property, !loading && !error && tenant?.id === tenantId && canView, tenant?.unit?.propertyId)
   const tenantWorkspaceHref = tenant?.unit?.propertyId ? `/properties/${tenant.unit.propertyId}?tab=tenants` : '/properties'
@@ -214,26 +215,16 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
     if (!canDownloadReceipt) return
     try {
       setBusyId(report.id)
-      saveBlob(await createPaymentReceiptPdf(paymentReceiptData(report, tenant)), receiptFilename(report, tenant))
+      requireTenantDownloadPermission(await refreshAccess(), PermissionCode.DOWNLOAD_PAYMENT_RECEIPT)
+      const [reportTenant, payments] = await Promise.all([tenantsAPI.getById(tenantId), paymentsAPI.getAllPaymentsByTenant(tenantId)])
+      const current = payments.find(payment => payment.id === report.id && (payment.receiptUrl || payment.receiptNumber))
+      if (reportTenant?.id !== tenantId || !current) throw new Error('This receipt is unavailable for the selected tenant.')
+      saveBlob(await createPaymentReceiptPdf(paymentReceiptData(current, reportTenant)), receiptFilename(current, reportTenant))
       toast.success('Receipt download started')
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : 'Receipt download failed')
     } finally {
       setBusyId(null)
-    }
-  }
-
-  async function downloadPaymentReport() {
-    if (!tenant) return
-    try {
-      setDownloadingAll(true)
-      const reports = rows as PaymentReport[]
-      saveBlob(await createTenantPaymentReportPdf(tenantPaymentReportData(tenant, reports)), tenantReportFilename(tenant, 'TenantPaymentReport'))
-      toast.success('Payment report downloaded')
-    } catch (caught) {
-      toast.error(caught instanceof Error ? caught.message : 'Failed to download payment report')
-    } finally {
-      setDownloadingAll(false)
     }
   }
 
@@ -293,7 +284,6 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
         description={meta.description}
         leading={<div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><ReceiptText className="size-5" /></div>}
         actions={<>
-          {kind === 'payment-reports' && canDownloadAggregatePaymentReport && <Button disabled={downloadingAll || rows.length === 0} onClick={() => void downloadPaymentReport()}><Download className="size-4" />Download report</Button>}
           <Button variant="outline" disabled={loading} onClick={() => void load()}><RefreshCw className="size-4" />Refresh</Button>
           {kind === 'payment-reports' && tenant && rows.length > 0 && <WhatsAppSendButton tenantId={tenant.id} documentType="All Payment Reports" tenantPhone={tenant.contact} size="sm" showLabel />}
           <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}><ArrowLeft className="size-4" />Tenant details</Button>

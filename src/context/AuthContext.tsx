@@ -39,7 +39,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string, role?: string) => Promise<void>;
   logout: () => void;
-  refreshAccess: () => Promise<void>;
+  refreshAccess: () => Promise<UserWithAccess | undefined>;
   refreshUserData: () => Promise<void>;
 
   hasPermission: (code: string | string[]) => boolean;
@@ -635,6 +635,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           permissionCache.set(perm, true);
         });
       }
+      return fullUser;
     } catch (err) {
       if (typeof err === 'object' && err !== null && 'response' in err) {
         const resp = (err as any).response;

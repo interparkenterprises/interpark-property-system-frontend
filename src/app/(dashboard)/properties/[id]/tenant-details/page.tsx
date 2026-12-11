@@ -19,6 +19,8 @@ import { Switch } from '@/components/ui/Switch';
 import { toast } from 'sonner';
 import { formatDateToOrdinal } from '@/lib/dateUtils';
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider';
+import { useAuth } from '@/context/AuthContext';
+import { loadTenantReportRecords, requireTenantDownloadPermission, tenantReportPermissions, type TenantReport } from '@/lib/tenantReportDownload';
 import { PermissionCode } from '@/types';
 import { AttachmentSection } from '@/components/tenant/AttachmentSection';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
@@ -38,6 +40,7 @@ import { downloadBlob as saveBlob } from '@/lib/documentDownload';
 export default function TenantDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { refreshAccess } = useAuth();
   
   // Permission hooks - using the centralized permission system
   const { 
@@ -135,7 +138,7 @@ export default function TenantDetailPage() {
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const [showCreatePaymentDialog, setShowCreatePaymentDialog] = useState(false);
   const [showDemandLetterDialog, setShowDemandLetterDialog] = useState(false);
-  const [selectedReports, setSelectedReports] = useState<string[]>([]);
+  const [selectedReports, setSelectedReports] = useState<TenantReport[]>([]);
   const [downloadingReports, setDownloadingReports] = useState(false);
   const [showDeleteTenantDialog, setShowDeleteTenantDialog] = useState(false);
   const [deletingTenant, setDeletingTenant] = useState(false);
@@ -670,26 +673,35 @@ export default function TenantDetailPage() {
     }
   };
 
-  const handleBatchDownloadReports = async () => {
-    if (!tenant || !selectedReports.length) return
-    const reports = [
-      { id: 'payment', filename: tenantReportFilename(tenant, 'TenantPaymentReport'), download: () => createTenantPaymentReportPdf(tenantPaymentReportData(tenant, paymentReports)) },
-      { id: 'bill', filename: tenantReportFilename(tenant, 'TenantBillPaymentReport'), download: () => createTenantBillPaymentReportPdf(tenantBillReportData(tenant, billInvoices)) },
-      { id: 'comprehensive', filename: tenantReportFilename(tenant, 'ComprehensiveTenantPaymentReport'), download: () => createComprehensiveTenantReportPdf(tenant, invoices, paymentReports, billInvoices) },
-    ].filter((report) => selectedReports.includes(report.id))
+  const handleReportDownload = async (selection: TenantReport[], format: 'zip' | 'pdf') => {
+    if (tenant?.id !== tenantId || !selection.length || downloadingReports) return
     setDownloadingReports(true)
     try {
-      const results = await Promise.allSettled(reports.map(async (report) => ({ ...report, blob: await report.download() })))
-      const failures = results.filter((result) => result.status === 'rejected')
-      const completed = results.filter((result): result is PromiseFulfilledResult<{ id: string; filename: string; download: () => Promise<Blob>; blob: Blob }> => result.status === 'fulfilled')
-      if (!completed.length) throw new Error('None of the selected reports could be generated.')
-      const zip = new JSZip()
-      completed.forEach(({ value }) => zip.file(value.filename, value.blob))
-      saveBlob(await zip.generateAsync({ type: 'blob' }), financialFilename({ property: tenant.unit?.property?.name, tenant: tenant.fullName, documentType: 'TenantFinancialReports', period: 'FullHistory', extension: 'zip' }))
-      if (failures.length) toast.warning(`${completed.length} report(s) downloaded; ${failures.length} selected report(s) failed. Please retry the failed selection.`)
-      else toast.success(`${completed.length} report(s) downloaded in one ZIP.`)
+      const user = await refreshAccess()
+      for (const report of selection) requireTenantDownloadPermission(user, tenantReportPermissions[report])
+      const reportTenant = await tenantsAPI.getById(tenantId)
+      if (reportTenant?.id !== tenantId) throw new Error('The server could not verify the selected tenant.')
+      const records = await loadTenantReportRecords(tenantId, selection)
+      const reports = {
+        payment: { name: 'TenantPaymentReport', render: () => createTenantPaymentReportPdf(tenantPaymentReportData(reportTenant, records.payments)) },
+        bill: { name: 'TenantBillPaymentReport', render: () => createTenantBillPaymentReportPdf(tenantBillReportData(reportTenant, records.bills)) },
+        comprehensive: { name: 'ComprehensiveTenantPaymentReport', render: () => createComprehensiveTenantReportPdf(reportTenant, records.invoices, records.payments, records.bills) },
+      }
+      const documents = await Promise.all(selection.map(async (id) => ({
+        name: tenantReportFilename(reportTenant, reports[id].name),
+        blob: await reports[id].render(),
+      })))
+      if (format === 'pdf') {
+        const [document] = documents
+        saveBlob(document.blob, document.name)
+        toast.success('Comprehensive report downloaded.')
+      } else {
+        const zip = new JSZip()
+        documents.forEach(({ name, blob }) => zip.file(name, blob))
+        saveBlob(await zip.generateAsync({ type: 'blob' }), financialFilename({ property: reportTenant.unit?.property?.name, tenant: reportTenant.fullName, documentType: 'TenantFinancialReports', period: 'FullHistory', extension: 'zip' }))
+        toast.success(`${documents.length} report(s) downloaded in one ZIP.`)
+      }
     } catch (error) {
-      console.error('Error downloading tenant report batch:', error)
       toast.error(error instanceof Error ? error.message : 'The selected reports could not be downloaded.')
     } finally {
       setDownloadingReports(false)
@@ -982,7 +994,6 @@ export default function TenantDetailPage() {
   const visibleButtons = actionButtons.filter(btn => btn.permission);
   const financialRecordIds = new Set([
     'view-invoices',
-    'payment-reports',
     'bill-invoices',
     'my-bills',
     'view-demand-letters',
@@ -990,6 +1001,10 @@ export default function TenantDetailPage() {
   ]);
   const quickActionIds = new Set(['generate-invoice', 'record-payment', 'demand-letter']);
   const financialRecords = visibleButtons.filter(button => financialRecordIds.has(button.id));
+  const paymentHistoryAction = visibleButtons.find(button => button.id === 'payment-reports');
+  const canExportReports = canDownloadPaymentReports || canDownloadBillInvoices || canViewComprehensiveReport;
+  const reportAllowed = { payment: canDownloadPaymentReports, bill: canDownloadBillInvoices, comprehensive: canViewComprehensiveReport };
+  const allowedSelection = selectedReports.filter(report => reportAllowed[report]);
   const quickActions = visibleButtons.filter(button => quickActionIds.has(button.id));
 
   return (
@@ -1043,7 +1058,7 @@ export default function TenantDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>Financial records</CardTitle>
-          <CardDescription>Review invoices, payments, bills and collection documents.</CardDescription>
+          <CardDescription>Review invoices, bills and demand letters.</CardDescription>
         </CardHeader>
         <CardContent className="pt-0">
           <div className="divide-y divide-border rounded-md border border-border">
@@ -1067,16 +1082,33 @@ export default function TenantDetailPage() {
         </CardContent>
       </Card>
 
-      {(canDownloadPaymentReports || canDownloadBillInvoices || canViewComprehensiveReport) && (
-        <Card>
-          <CardHeader><CardTitle>Report generation</CardTitle><CardDescription>Select the reports to include in one ZIP download. The consolidated payment report includes this tenant’s full payment-report history; it does not follow table searches or active client-side filters.</CardDescription></CardHeader>
+      {(canExportReports || paymentHistoryAction) && (
+        <Card id="report-generation">
+          <CardHeader>
+            <CardTitle>Report generation</CardTitle>
+            {canExportReports && <CardDescription>Download selected reports in one ZIP. The consolidated payment report covers the tenant’s full payment history across all table filters.</CardDescription>}
+          </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              {canDownloadPaymentReports && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('payment')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'payment'] : current.filter((id) => id !== 'payment'))} />Consolidated payment report (full history)</label>}
-              {canDownloadBillInvoices && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('bill')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'bill'] : current.filter((id) => id !== 'bill'))} />Bill payment report</label>}
-              {canViewComprehensiveReport && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('comprehensive')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'comprehensive'] : current.filter((id) => id !== 'comprehensive'))} />Comprehensive report</label>}
-            </div>
-            <Button className="w-full sm:w-auto" disabled={!selectedReports.length || downloadingReports} loading={downloadingReports} onClick={() => void handleBatchDownloadReports()}>Download selected reports</Button>
+            {canExportReports && <>
+              <div className="space-y-2">
+                {canDownloadPaymentReports && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('payment')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'payment'] : current.filter((id) => id !== 'payment'))} />Consolidated payment report (full history)</label>}
+                {canDownloadBillInvoices && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('bill')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'bill'] : current.filter((id) => id !== 'bill'))} />Bill payment report</label>}
+                {canViewComprehensiveReport && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('comprehensive')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'comprehensive'] : current.filter((id) => id !== 'comprehensive'))} />Comprehensive report</label>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button className="w-full sm:w-auto" disabled={!allowedSelection.length || downloadingReports} loading={downloadingReports} onClick={() => void handleReportDownload(allowedSelection, 'zip')}>Download selected reports</Button>
+                {canViewComprehensiveReport && <Button variant="outline" disabled={downloadingReports} onClick={() => void handleReportDownload(['comprehensive'], 'pdf')}>Download comprehensive PDF</Button>}
+              </div>
+            </>}
+            {paymentHistoryAction && (
+              <div className={canExportReports ? 'border-t border-border pt-4' : undefined}>
+                <Button type="button" variant="outline" onClick={paymentHistoryAction.onClick}>
+                  {paymentHistoryAction.icon}
+                  View payment history
+                  <Badge variant="neutral">{paymentHistoryAction.badge}</Badge>
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
