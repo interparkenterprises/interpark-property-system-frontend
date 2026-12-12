@@ -7,46 +7,57 @@ import template from './template.json'
 // Transcription of the approved Word draft, including its original clause numbering.
 const terms = template.terms as [string, string[]][]
 const bank = template.bank as [string, string[]][]
+const sectionNumbers = new Set(['2.', '4.', '5.'])
+const clauseGroups = template.clauses.flatMap((clause, index, clauses) => {
+  // Keep each section heading with its first paragraph when a page wraps.
+  if (sectionNumbers.has(clauses[index - 1]?.number)) return []
+  const next = clauses[index + 1]
+  return [sectionNumbers.has(clause.number) && next ? [clause, next] : [clause]]
+})
+
+const headerInset = { top: 24, horizontal: pdfTokens.space.pageX }
+const rule = pdfTokens.border.thin
+const ruleColor = pdfTokens.color.softBorder
 
 const styles = StyleSheet.create({
   page: {
     paddingHorizontal: pdfTokens.space.pageX,
-    paddingTop: pdfTokens.space.pageTop,
+    paddingTop: 95,
     paddingBottom: pdfTokens.space.pageBottom,
     fontFamily: pdfLetterTypography.family,
-    fontSize: 10,
+    fontSize: 10.5,
     color: pdfTokens.color.ink,
   },
-  cover: { alignItems: 'center', marginTop: 62 },
-  coverDate: { fontWeight: 700, marginBottom: 48 },
-  coverTitle: { fontSize: 19, fontWeight: 700, marginBottom: 16, textAlign: 'center' },
+  cover: { alignItems: 'center', marginTop: 50 },
+  coverDate: { fontWeight: 700, marginBottom: 25 },
+  coverTitle: { fontSize: 17, fontWeight: 700, marginBottom: 12, textAlign: 'center' },
   coverLine: { textAlign: 'center', marginBottom: 5 },
-  partyLabel: { textAlign: 'center', marginBottom: 16 },
+  partyLabel: { textAlign: 'center', marginBottom: 12 },
   party: { textAlign: 'center', fontWeight: 700, marginTop: 5 },
-  coverRule: { width: 170, marginTop: 26, borderTop: '0.5pt solid #808080' },
-  registry: { flexDirection: 'row', marginBottom: 14, borderBottom: '0.5pt solid #808080', paddingBottom: 6 },
-  registryColumn: { flex: 1 },
+  coverRule: { width: 150, marginTop: 26, borderTopWidth: rule, borderTopColor: ruleColor },
+  registry: { flexDirection: 'row', marginBottom: 12, borderBottomWidth: rule, borderBottomColor: ruleColor, paddingBottom: 6 },
+  registryColumn: { flex: 1, fontSize: pdfLetterTypography.body },
   formHeading: { fontWeight: 700, textAlign: 'center', marginBottom: 2 },
   formNumber: { marginBottom: 9 },
   formTitle: { fontSize: 15, marginTop: 6, marginBottom: 12 },
-  heading: { fontWeight: 700, marginTop: 8, marginBottom: 6 },
+  heading: { fontWeight: 700, marginTop: 8, marginBottom: 5 },
   paragraph: { marginBottom: 5 },
   row: { flexDirection: 'row', marginBottom: 5 },
-  termRow: { borderBottom: '0.5pt solid #d3d7da', paddingTop: 4 },
-  termLabel: { width: 105, fontWeight: 700, paddingRight: 10 },
+  termRow: { borderBottomWidth: rule, borderBottomColor: ruleColor, paddingTop: 4 },
+  termLabel: { width: 100, fontWeight: 700, paddingRight: 10 },
   clauseNumber: { width: 38, fontWeight: 700 },
+  clauseHeading: { fontWeight: 700 },
   content: { flex: 1 },
-  numberedText: { textAlign: 'justify' },
-  bank: { marginLeft: 38, marginBottom: 7, borderLeft: '0.5pt solid #808080', paddingLeft: 9 },
-  bankLabel: { width: 92, fontWeight: 700 },
-  signature: { marginTop: 13, marginBottom: 11 },
+  bank: { marginLeft: 38, marginVertical: 4, borderTopWidth: rule, borderTopColor: ruleColor, paddingTop: 6 },
+  bankLabel: { width: 110, fontWeight: 700, paddingRight: 8 },
+  signature: { marginTop: 10, marginBottom: 10 },
   signatureLine: { flexDirection: 'row', minHeight: 12 },
-  signLabel: { width: '44%' },
+  signLabel: { width: '48%' },
   signBracket: { width: 15 },
   signDetails: { flex: 1 },
-  certificate: { border: '0.5pt solid #808080', padding: 9, marginTop: 9 },
+  certificate: { borderWidth: rule, borderColor: ruleColor, padding: 9, marginTop: 9 },
   certificateTitle: { fontWeight: 700, marginBottom: 6 },
-  certificateSignature: { marginTop: 16 },
+  certificateSignature: { marginTop: 28 },
 })
 
 export function ResidentialTenancyAgreement({ data, reference }: { data: AgreementData; reference: string }) {
@@ -56,13 +67,12 @@ export function ResidentialTenancyAgreement({ data, reference }: { data: Agreeme
     if (value === undefined) throw new Error(`The residential template has an unmapped field: ${key}.`)
     return value
   })
-  const headings = new Set(['2.', '4.', '5.'])
 
   return (
     <Document title="Residential Tenancy Agreement" author="Interpark Enterprises Limited">
       <Page size="A4" style={styles.page}>
         <InterparkDocumentWatermark />
-        <InterparkDocumentHeader />
+        <InterparkDocumentHeader inset={headerInset} />
         <PdfFooter reference={reference} />
         <View style={styles.cover} wrap={false}>
           {template.cover.map((text, index) => (
@@ -76,7 +86,7 @@ export function ResidentialTenancyAgreement({ data, reference }: { data: Agreeme
       </Page>
       <Page size="A4" style={styles.page}>
         <InterparkDocumentWatermark />
-        <InterparkDocumentHeader />
+        <InterparkDocumentHeader inset={headerInset} />
         <PdfFooter reference={reference} />
         <View style={styles.registry} wrap={false}>
           {template.form.registryLabels.map((label, index) => (
@@ -102,23 +112,27 @@ export function ResidentialTenancyAgreement({ data, reference }: { data: Agreeme
         <Text style={styles.heading} minPresenceAhead={24}>{template.intro[0]}</Text>
         <Text style={styles.paragraph}>{template.intro[1]}</Text>
         <Text style={styles.heading} minPresenceAhead={24}>{template.intro[2]}</Text>
-        {template.clauses.map(({ number, text, payment }) => (
-          <View key={number || text} minPresenceAhead={headings.has(number) ? 24 : 0} wrap={false}>
-            <View style={styles.row}>
-              <Text style={styles.clauseNumber}>{number}</Text>
-              <Text style={[styles.content, styles.numberedText]}>{text}</Text>
-            </View>
-            {payment && (
-              <View style={styles.bank}>
-                {bank.map(([label, [value]]) => (
-                  <View key={label} style={styles.row}>
-                    <Text style={styles.bankLabel}>{label}</Text>
-                    <Text style={styles.content}>{fill(value)}</Text>
+        {clauseGroups.map((group) => (
+          <View key={group[0].number || group[0].text} wrap={false}>
+            {group.map(({ number, text, payment }) => (
+              <View key={number || text}>
+                <View style={styles.row}>
+                  <Text style={styles.clauseNumber}>{number}</Text>
+                  <Text style={sectionNumbers.has(number) ? [styles.content, styles.clauseHeading] : styles.content}>{text}</Text>
+                </View>
+                {payment && (
+                  <View style={styles.bank}>
+                    {bank.map(([label, [value]]) => (
+                      <View key={label} style={styles.row}>
+                        <Text style={styles.bankLabel}>{label}</Text>
+                        <Text style={styles.content}>{fill(value)}</Text>
+                      </View>
+                    ))}
+                    {template.mpesa.map((line) => <Text key={line} style={styles.paragraph}>{fill(line)}</Text>)}
                   </View>
-                ))}
-                {template.mpesa.map((line) => <Text key={line} style={styles.paragraph}>{fill(line)}</Text>)}
+                )}
               </View>
-            )}
+            ))}
           </View>
         ))}
         <Text style={styles.heading} minPresenceAhead={110}>{template.execution}</Text>
