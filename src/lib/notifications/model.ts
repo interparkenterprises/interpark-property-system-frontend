@@ -34,7 +34,7 @@ type NotificationAccess = {
   property: PropertyScope
   assignments: readonly PropertyAccess[]
   hasPermission: (permission: PermissionCode) => boolean
-  grants: readonly DemoGrant[]
+  demoGrants?: readonly DemoGrant[]
 }
 
 export function eligibleCategories(access: NotificationAccess, now = Date.now()): NotificationCategory[] {
@@ -53,14 +53,14 @@ export function eligibleCategories(access: NotificationAccess, now = Date.now())
   )
   if (!hasAssignment || !access.hasPermission(PermissionCode.VIEW_TENANTS)) return []
 
-  const grant = access.grants.find((candidate) =>
+  const grant = access.demoGrants?.find((candidate) =>
     candidate.userId === access.userId && candidate.propertyId === access.property.id,
   )
   // The tenant endpoint requires tenant view access. The document view code then
   // allows Tenant Details and its corresponding financial destination.
   return categories.filter((category) => {
     const permission = notificationCategories[category].permission
-    return access.hasPermission(permission) && grant?.permissions.includes(permission)
+    return access.hasPermission(permission) && (!access.demoGrants || grant?.permissions.includes(permission))
   })
 }
 

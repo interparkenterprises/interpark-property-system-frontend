@@ -27,7 +27,7 @@ export function PropertyNotificationBell() {
 
   const [expiryRevision, recheckExpiry] = useReducer((revision: number) => revision + 1, 0)
   useEffect(() => {
-    if (!notificationDemoEnabled || !propertyId || user?.role !== 'USER') return
+    if (!propertyId || user?.role !== 'USER') return
 
     const now = Date.now()
     const nextExpiry = accessibleProperties
@@ -41,10 +41,10 @@ export function PropertyNotificationBell() {
     return () => window.clearTimeout(timer)
   }, [accessibleProperties, expiryRevision, propertyId, user?.role])
 
-  if (!notificationDemoEnabled || !property || !user || isLoading || !isEnabled || requiresPasswordChange) return null
+  if (!property || !user || isLoading || !isEnabled || requiresPasswordChange) return null
   if (user.role !== 'ADMIN' && user.role !== 'MANAGER' && user.role !== 'USER') return null
   const categories = eligibleCategories({ userId: user.id, role: user.role, property,
-    assignments: accessibleProperties, hasPermission, grants: demoGrants })
+    assignments: accessibleProperties, hasPermission, demoGrants: notificationDemoEnabled ? demoGrants : undefined })
   if (!categories.length) return null
   const visible = eligibleEvents(events, property.id, categories)
   const allowedIds = new Set(visible.map((event) => event.id))
@@ -52,6 +52,7 @@ export function PropertyNotificationBell() {
   return <NotificationInbox
     key={JSON.stringify([user.id, property.id, pathname, categories])}
     property={property}
+    demo={notificationDemoEnabled}
     events={visible}
     read={readsByUser[user.id] ?? noReads}
     onRead={(ids, isRead) => {

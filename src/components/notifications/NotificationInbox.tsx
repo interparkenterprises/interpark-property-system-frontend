@@ -140,6 +140,7 @@ export type NotificationInboxProps = {
   read: NotificationReadState
   onRead: (ids: readonly string[], isRead: boolean) => void
   status?: 'ready' | 'loading' | 'error'
+  demo?: boolean
 }
 
 export function NotificationBellButton({ unreadCount, ...props }: React.ComponentProps<typeof Button> & { unreadCount: number }) {
@@ -156,7 +157,7 @@ export function NotificationBellButton({ unreadCount, ...props }: React.Componen
   )
 }
 
-export function NotificationInbox({ property, events, read, onRead, status = 'ready' }: NotificationInboxProps) {
+export function NotificationInbox({ property, events, read, onRead, status = 'ready', demo = false }: NotificationInboxProps) {
   const titleId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const unreadTab = useRef<HTMLButtonElement>(null)
@@ -171,7 +172,7 @@ export function NotificationInbox({ property, events, read, onRead, status = 're
   }
 
   const view = (event: NotificationEvent) => {
-    if (!canPreviewMockNotification(event, property.id)) {
+    if (!demo || !canPreviewMockNotification(event, property.id)) {
       toast.error('Unable to open this demo invoice preview.')
       return
     }
@@ -213,7 +214,7 @@ export function NotificationInbox({ property, events, read, onRead, status = 're
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id={titleId} className="text-base font-semibold">Notifications</h2>
-                <Badge variant="outline">Demo</Badge>
+                {demo && <Badge variant="outline">Demo</Badge>}
               </div>
               <p className="mt-1 break-words text-sm text-muted-foreground">{property.name}</p>
             </div>

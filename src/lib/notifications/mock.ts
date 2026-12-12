@@ -28,25 +28,26 @@ function parseGrants(value?: string): DemoGrant[] {
   }
 }
 
-export const demoGrants = parseGrants(process.env.NEXT_PUBLIC_PROPERTY_NOTIFICATIONS_DEMO_GRANTS)
-
-const variants = ['rent', 'water', 'rent', 'electricity', 'rent'] as const
-const frequencies: PaymentPolicy[] = ['MONTHLY', 'QUARTERLY', 'ANNUAL']
-const demoTenantGroups = [
-  [
-    'Demo Acme Legal LLP',
-    'Demo Summit Enterprises',
-    'Demo Meridian Consulting and International Property Advisory Partnership',
-  ],
-  ['Demo Baobab Studio', 'Demo Horizon Retail', 'Demo Maji Logistics and Commercial Advisory Services'],
-  ['Demo Cedar Market', 'Demo Savanna Design', 'Demo Aster Business and Distribution Services'],
-]
+export const demoGrants = notificationDemoEnabled
+  ? parseGrants(process.env.NEXT_PUBLIC_PROPERTY_NOTIFICATIONS_DEMO_GRANTS)
+  : []
 
 export function mockNotifications(
   property: PropertyScope,
   { count = 12, now = new Date() }: { count?: number; now?: Date } = {},
 ): NotificationEvent[] {
-  if (emptyProperties.has(property.id)) return []
+  if (process.env.NODE_ENV !== 'development' || emptyProperties.has(property.id)) return []
+  const variants = ['rent', 'water', 'rent', 'electricity', 'rent'] as const
+  const frequencies: PaymentPolicy[] = ['MONTHLY', 'QUARTERLY', 'ANNUAL']
+  const demoTenantGroups = [
+    [
+      'Demo Acme Legal LLP',
+      'Demo Summit Enterprises',
+      'Demo Meridian Consulting and International Property Advisory Partnership',
+    ],
+    ['Demo Baobab Studio', 'Demo Horizon Retail', 'Demo Maji Logistics and Commercial Advisory Services'],
+    ['Demo Cedar Market', 'Demo Savanna Design', 'Demo Aster Business and Distribution Services'],
+  ]
   const scopeCode = Array.from(property.id).reduce((hash, character) => (Math.imul(hash, 31) + character.charCodeAt(0)) >>> 0, 0)
   const demoTenants = demoTenantGroups[scopeCode % demoTenantGroups.length]
   const referenceSuffix = scopeCode.toString(36).toUpperCase()

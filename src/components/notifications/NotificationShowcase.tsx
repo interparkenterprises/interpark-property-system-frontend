@@ -18,7 +18,7 @@ export function NotificationShowcase() {
       <Card>
         <CardHeader><CardTitle>Notification history</CardTitle><CardDescription>Rent, water and electricity examples with mixed read states.</CardDescription></CardHeader>
         <CardContent>
-          <NotificationInbox property={property} events={events} read={read} onRead={(ids, isRead) => {
+          <NotificationInbox demo property={property} events={events} read={read} onRead={(ids, isRead) => {
             const readAt = isRead ? new Date().toISOString() : null
             setRead((current) => updateReadState(current, ids, readAt))
           }} />
@@ -26,15 +26,15 @@ export function NotificationShowcase() {
       </Card>
       <Card>
         <CardHeader><CardTitle>Empty property</CardTitle><CardDescription>Eligible users can open the bell with no notifications.</CardDescription></CardHeader>
-        <CardContent><NotificationInbox property={empty} events={[]} read={{}} onRead={() => {}} /></CardContent>
+        <CardContent><NotificationInbox demo property={empty} events={[]} read={{}} onRead={() => {}} /></CardContent>
       </Card>
       <Card>
         <CardHeader><CardTitle>Loading</CardTitle><CardDescription>Previous property content stays hidden while loading.</CardDescription></CardHeader>
-        <CardContent><NotificationInbox property={empty} events={[]} read={{}} onRead={() => {}} status="loading" /></CardContent>
+        <CardContent><NotificationInbox demo property={empty} events={[]} read={{}} onRead={() => {}} status="loading" /></CardContent>
       </Card>
       <Card>
         <CardHeader><CardTitle>Loading error</CardTitle><CardDescription>Shows an error without displaying stale rows.</CardDescription></CardHeader>
-        <CardContent><NotificationInbox property={empty} events={[]} read={{}} onRead={() => {}} status="error" /></CardContent>
+        <CardContent><NotificationInbox demo property={empty} events={[]} read={{}} onRead={() => {}} status="error" /></CardContent>
       </Card>
     </div>
   )

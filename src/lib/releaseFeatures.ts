@@ -4,7 +4,7 @@ export const releaseFeatures = {
   landlordPortal: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_LANDLORD_PORTAL),
   tenantPortal: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_TENANT_PORTAL),
   serviceProviderPortal: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_SERVICE_PROVIDER_PORTAL),
-  propertyNotifications: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_PROPERTY_NOTIFICATIONS),
+  propertyNotifications: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_PROPERTY_NOTIFICATIONS ?? 'true'),
   commercialHeadTerms: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMMERCIAL_HEAD_TERMS),
   residentialTenancyAgreement: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_RESIDENTIAL_TENANCY_AGREEMENT),
   comprehensiveTenantReport: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMPREHENSIVE_TENANT_REPORT),

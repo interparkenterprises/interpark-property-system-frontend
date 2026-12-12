@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { usePathname } from 'next/navigation'
 import { matchesNotificationProperty, type PropertyScope, type WorkspaceEntity } from '@/lib/notifications/model'
 import { releaseFeatures } from '@/lib/releaseFeatures'
-import { notificationDemoEnabled } from '@/lib/notifications/mock'
 
 type Registration = { pathname: string; property: PropertyScope }
 const ActivePropertyContext = createContext<PropertyScope | null>(null)
@@ -42,7 +41,7 @@ export function usePublishNotificationProperty(
   const register = useContext(RegisterPropertyContext)
   const { id, name, managerId } = property ?? {}
   useEffect(() => {
-    if (!releaseFeatures.propertyNotifications || !notificationDemoEnabled || !register || !routeReady || !id || !name ||
+    if (!releaseFeatures.propertyNotifications || !register || !routeReady || !id || !name ||
         !matchesNotificationProperty(pathname, entity, recordId, id, relatedPropertyId)) return
     return register({ pathname, property: { id, name, managerId } })
   }, [entity, id, managerId, name, pathname, recordId, register, relatedPropertyId, routeReady])

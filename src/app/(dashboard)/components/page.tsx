@@ -1,6 +1,7 @@
 'use client'
 
 import { releaseFeatures } from '@/lib/releaseFeatures'
+import { notificationDemoEnabled } from '@/lib/notifications/mock'
 import { NotificationShowcase } from '@/components/notifications/NotificationShowcase'
 import { useState } from 'react'
 import { ArrowRight, Building2, CirclePlus, FileText, Home, Inbox, Save, Search, UserRound } from 'lucide-react'
@@ -128,7 +129,7 @@ export default function ComponentsPage() {
         actions={<Button><CirclePlus className="h-4 w-4" />Example action</Button>}
       />
 
-      {releaseFeatures.propertyNotifications && (
+      {process.env.NODE_ENV === 'development' && releaseFeatures.propertyNotifications && notificationDemoEnabled && (
       <ShowcaseSection title="Property notifications" description="Open a bell to review its state. Use the header theme toggle to view the examples in light or dark mode.">
         <NotificationShowcase />
       </ShowcaseSection>
