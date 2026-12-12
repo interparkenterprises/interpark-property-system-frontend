@@ -683,20 +683,27 @@ export default function TenantDetailPage() {
       for (const report of selection) requireTenantDownloadPermission(user, tenantReportPermissions[report])
       const reportTenant = await tenantsAPI.getById(tenantId)
       if (reportTenant?.id !== tenantId) throw new Error('The server could not verify the selected tenant.')
-      const records = await loadTenantReportRecords(tenantId, selection)
+      const propertyId = reportTenant.unit?.propertyId ?? reportTenant.unit?.property?.id
+      const records = await loadTenantReportRecords(tenantId, selection, propertyId)
       const reports = {
         payment: {
           name: 'TenantPaymentReport',
           render: () => {
             const prepared = records.paymentReport
-            if (!prepared || prepared.property.id !== (reportTenant.unit?.propertyId ?? reportTenant.unit?.property?.id)) {
+            if (!prepared || prepared.property.id !== propertyId) {
               throw new Error('The server could not verify the property for this payment report.')
             }
             return createTenantPaymentReportPdf(tenantPaymentReportData(prepared))
           },
         },
         bill: { name: 'TenantBillPaymentReport', render: () => createTenantBillPaymentReportPdf(tenantBillReportData(reportTenant, records.bills)) },
-        comprehensive: { name: 'ComprehensiveTenantPaymentReport', render: () => createComprehensiveTenantReportPdf(reportTenant, records.invoices, records.payments, records.bills) },
+        comprehensive: {
+          name: 'ComprehensiveTenantPaymentReport',
+          render: () => {
+            if (!records.comprehensiveReport) throw new Error('The prepared comprehensive report is unavailable.')
+            return createComprehensiveTenantReportPdf(records.comprehensiveReport)
+          },
+        },
       }
       const documents = await Promise.all(selection.map(async (id) => ({
         name: tenantReportFilename(reportTenant, reports[id].name),

@@ -4,7 +4,7 @@ import { financialMoney, missingPdfValue as missing } from './format.js'
 
 type Totals = { due: number; paid: number; balance: number }
 type RentRow = [period: string, invoice: string, issueDate: string, datePaid: string, rent: string, serviceCharge: string, vat: string, due: string, paid: string, arrears: string, status: string]
-type BillRow = [invoice: string, type: string, issueDate: string, dueDate: string, units: string, due: string, paid: string, datePaid: string, balance: string, status: string]
+type BillRow = [invoice: string, type: string, issueDate: string, units: string, rate: string, subtotal: string, vat: string, due: string, paid: string, balance: string, status: string]
 
 export interface ComprehensiveTenantReportData {
   tenantName: string
@@ -32,7 +32,7 @@ export function ComprehensiveTenantReportDocument({ data }: { data: Comprehensiv
     </PdfPageLayout>
     <PdfPageLayout landscape repeatHeader reference={ref}>
       <PdfTitleBlock classification="TENANT FINANCIALS" title="Bill payment history" subtitle={`${billRows.length} bill invoice${billRows.length === 1 ? '' : 's'}`} />
-      <PdfSection heading="Bill payment history"><PdfTable columns={[{ label: 'Invoice #', width: 1.25 }, { label: 'Type', width: 0.72 }, { label: 'Issue date', width: 0.78 }, { label: 'Due date', width: 0.78 }, { label: 'Units', width: 0.52, align: 'right' }, { label: 'Total', width: 0.8, align: 'right' }, { label: 'Amount paid', width: 0.85, align: 'right' }, { label: 'Date paid', width: 0.8 }, { label: 'Balance', width: 0.8, align: 'right' }, { label: 'Status', width: 0.68 }]} repeatHeader rows={billRows} /></PdfSection>
+      <PdfSection heading="Bill payment history"><PdfTable columns={[{ label: 'Invoice #', width: 1.25 }, { label: 'Type', width: 0.72 }, { label: 'Issue date', width: 0.78 }, { label: 'Units', width: 0.48, align: 'right' }, { label: 'Rate', width: 0.72, align: 'right' }, { label: 'Amount', width: 0.82, align: 'right' }, { label: 'VAT', width: 0.72, align: 'right' }, { label: 'Total', width: 0.8, align: 'right' }, { label: 'Amount paid', width: 0.85, align: 'right' }, { label: 'Balance', width: 0.8, align: 'right' }, { label: 'Status', width: 0.68 }]} repeatHeader rows={billRows} /></PdfSection>
       <PdfSection heading="Comprehensive summary" keepTogether><PdfTable columns={[{ label: 'Category', width: 1 }, { label: 'Total due', width: 1.2, align: 'right' }, { label: 'Total paid', width: 1.2, align: 'right' }, { label: 'Balance', width: 1.2, align: 'right' }]} rows={[[ "Rent", ...totalCells(rentTotals)], ["Bills", ...totalCells(billTotals)]]} footerRow={['Overall', ...totalCells(overallTotals)]} /></PdfSection>
     </PdfPageLayout>
   </Document>

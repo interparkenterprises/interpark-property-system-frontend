@@ -1,4 +1,5 @@
-import { billInvoicesAPI, invoicesAPI, paymentsAPI, tenantReportsAPI } from '@/lib/api'
+import { billInvoicesAPI, tenantReportsAPI } from '@/lib/api'
+import { readPreparedComprehensiveTenantReport } from '@/lib/preparedComprehensiveTenantReport'
 import { readPreparedTenantPaymentReport } from '@/lib/preparedTenantPaymentReport'
 import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures'
 import { PermissionCode, type UserWithAccess } from '@/types'
@@ -28,30 +29,6 @@ async function loadReportSource<T>(label: string, load: () => Promise<T>) {
   }
 }
 
-async function loadRentInvoices(tenantId: string) {
-  const invoices = []
-  let total: number | undefined
-  let totalPages: number | undefined
-  for (let page = 1; page <= Math.max(1, totalPages ?? 1); page += 1) {
-    const result = await invoicesAPI.getInvoicesByTenant(tenantId, { page, limit: 1000 })
-    const meta = result?.meta
-    if (!Array.isArray(result?.data) || meta?.page !== page ||
-      !Number.isSafeInteger(meta.total) || meta.total < 0 ||
-      !Number.isSafeInteger(meta.totalPages) || meta.totalPages < 0 ||
-      (total !== undefined && (meta.total !== total || meta.totalPages !== totalPages))) {
-      throw new Error('Rent invoice history is incomplete.')
-    }
-    total = meta.total
-    totalPages = meta.totalPages
-    invoices.push(...result.data)
-  }
-  if (invoices.length !== total || new Set(invoices.map(invoice => invoice.id)).size !== invoices.length ||
-    invoices.some(invoice => !invoice.id || invoice.tenantId !== tenantId)) {
-    throw new Error('Rent invoice history is incomplete.')
-  }
-  return invoices
-}
-
 async function loadBillInvoices(tenantId: string) {
   // The existing release allowance caps this report at 1,000 bill invoices.
   const limit = 1000
@@ -66,23 +43,22 @@ async function loadBillInvoices(tenantId: string) {
   return result.data
 }
 
-export async function loadTenantReportRecords(tenantId: string, reports: readonly TenantReport[]) {
+export async function loadTenantReportRecords(tenantId: string, reports: readonly TenantReport[], propertyId?: string) {
   const comprehensive = reports.includes('comprehensive')
   if (comprehensive) requireComprehensiveTenantReport()
-  const [invoices, payments, bills, preparedPaymentReport] = await Promise.all([
-    comprehensive ? loadReportSource('rent invoice records', () => loadRentInvoices(tenantId)) : [],
-    comprehensive
-      ? loadReportSource('payment records', () => paymentsAPI.getAllPaymentsByTenant(tenantId)) : [],
-    comprehensive || reports.includes('bill')
+  const [bills, preparedPaymentReport, preparedComprehensiveReport] = await Promise.all([
+    reports.includes('bill')
       ? loadReportSource('bill invoice records', () => loadBillInvoices(tenantId)) : [],
     reports.includes('payment')
       ? loadReportSource('prepared payment report data', () => tenantReportsAPI.getPreparedPaymentReport(tenantId)) : undefined,
+    comprehensive
+      ? loadReportSource('prepared comprehensive report data', () => tenantReportsAPI.getPreparedComprehensiveReport(tenantId)) : undefined,
   ])
   return {
-    invoices,
-    payments,
     bills,
     paymentReport: reports.includes('payment')
       ? readPreparedTenantPaymentReport(preparedPaymentReport, tenantId) : undefined,
+    comprehensiveReport: comprehensive
+      ? readPreparedComprehensiveTenantReport(preparedComprehensiveReport, tenantId, propertyId) : undefined,
   }
 }

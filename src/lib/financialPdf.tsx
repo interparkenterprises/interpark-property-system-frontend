@@ -7,12 +7,13 @@ import { PaymentReceiptDocument } from '@/documents/financial/PaymentReceiptDocu
 import { TenantBillPaymentReportDocument } from '@/documents/financial/TenantBillPaymentReportDocument'
 import { comprehensiveTenantReportData } from '@/documents/financial/comprehensiveTenantReportData'
 import type { TenantPaymentReportData } from '@interpark/pdf'
+import type { PreparedComprehensiveTenantReport } from '@/lib/preparedComprehensiveTenantReport'
 import type { PreparedPaymentReceipt } from '@/lib/preparedPaymentReceipt'
 import type { PreparedTenantPaymentReport } from '@/lib/preparedTenantPaymentReport'
 import { renderComprehensiveTenantReportBlob, renderTenantPaymentReportBlob, renderUtilityBillInvoiceBlob } from '@interpark/pdf/browser'
 import { DailyOperationsReportDocument } from '@/documents/reports/DailyOperationsReportDocument'
 import { CombinedArrearsReportDocument } from '@/documents/reports/CombinedArrearsReportDocument'
-import type { ArrearsResponse, BillInvoice, CommissionInvoiceResponse, DailyReport, Invoice, ManagerCommission, OtherIncome, OverdueTenantsResponse, PaymentReport, Property, Tenant } from '@/types'
+import type { ArrearsResponse, BillInvoice, CommissionInvoiceResponse, DailyReport, ManagerCommission, OtherIncome, OverdueTenantsResponse, Property, Tenant } from '@/types'
 
 export async function createCommissionInvoicePdf(data: CommissionInvoiceResponse['data'], commission: ManagerCommission) {
   return pdf(<CommissionInvoiceDocument data={data} commission={commission} />).toBlob()
@@ -34,9 +35,9 @@ export async function createTenantBillPaymentReportPdf(data: FinancialDocumentDa
   return pdf(<TenantBillPaymentReportDocument data={data} />).toBlob()
 }
 
-export async function createComprehensiveTenantReportPdf(tenant: Tenant, invoices: Invoice[], reports: PaymentReport[], bills: BillInvoice[]) {
+export async function createComprehensiveTenantReportPdf(report: PreparedComprehensiveTenantReport) {
   requireComprehensiveTenantReport()
-  return renderComprehensiveTenantReportBlob(comprehensiveTenantReportData(tenant, invoices, reports, bills))
+  return renderComprehensiveTenantReportBlob(comprehensiveTenantReportData(report))
 }
 
 export async function createUtilityBillInvoicePdf(invoice: BillInvoice) {

@@ -1413,6 +1413,13 @@ export const tenantReportsAPI = {
     });
     return response.data;
   },
+  getPreparedComprehensiveReport: async (tenantId: string): Promise<unknown> => {
+    requireComprehensiveTenantReport();
+    const response = await api.get<unknown>(`/whatsapp/comprehensive-report/${encodeURIComponent(tenantId)}/download`, {
+      params: { format: 'json' },
+    });
+    return response.data;
+  },
   downloadPaymentReport: async (tenantId: string): Promise<Blob> => {
     const response = await api.get(`/whatsapp/payment-reports/${tenantId}/download`, { responseType: 'blob' });
     return response.data;
