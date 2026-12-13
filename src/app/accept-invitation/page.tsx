@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { canAcceptPortalInvitations, isPortalReleased } from '@/lib/releaseFeatures'
 import { authAPI } from '@/lib/api'
 
 // Portal -> dashboard route mapping. Adjust paths if your dashboards
@@ -33,6 +34,7 @@ function AcceptInvitationInner() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!canAcceptPortalInvitations) return
     setError('')
 
     if (!newPassword || !confirmPassword) {
@@ -52,6 +54,8 @@ function AcceptInvitationInner() {
     setLoading(true)
     try {
       const result = await authAPI.acceptInvitation(userId, token, newPassword)
+
+      if (!isPortalReleased(result.portal?.portal)) throw new Error('This portal is unavailable for your account.')
 
       // Persist the session exactly like your login flow does.
       // Adjust to match whatever your AuthContext exposes — if
@@ -78,8 +82,8 @@ function AcceptInvitationInner() {
         // router.push(destination).
         window.location.href = destination
       }, 1500)
-    } catch (err: any) {
-      setError(err?.message || 'Failed to accept invitation. Please try again.')
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Failed to accept invitation. Please try again.')
     } finally {
       setLoading(false)
     }

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Check, CheckCheck, XCircle, Loader2 } from 'lucide-react';
 import { useWhatsApp } from '@/hooks/useWhatsApp';
+import { releaseFeatures } from '@/lib/releaseFeatures';
 import { toast } from 'sonner';
 
 interface WhatsAppSendButtonProps {
@@ -59,7 +60,12 @@ const STATUS_LABELS: Record<SendStatus, string> = {
   failed: 'Retry',
 };
 
-export function WhatsAppSendButton({
+export function WhatsAppSendButton(props: WhatsAppSendButtonProps) {
+  if (props.documentType === 'Full Report' && !releaseFeatures.comprehensiveTenantReport) return null;
+  return <WhatsAppDocumentButton {...props} />;
+}
+
+function WhatsAppDocumentButton({
   tenantId,
   documentType,
   documentId,

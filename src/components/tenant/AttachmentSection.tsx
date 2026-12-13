@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Attachment } from '@/types';
 import { tenantsAPI } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { FileUpload } from '@/components/ui/file-upload';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import {
@@ -18,7 +21,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
-  FileIcon,
   FileImage,
   FileText,
   FileSpreadsheet,
@@ -29,26 +31,19 @@ import {
   Download,
   Pencil,
   Trash2,
-  Upload,
-  X,
   Loader2,
-  FolderOpen,
 } from 'lucide-react';
 
 interface AttachmentSectionProps {
   tenantId: string;
   isAdmin?: boolean;
   isManager?: boolean;
-  canEdit?: boolean;
-  canDelete?: boolean;
 }
 
 export function AttachmentSection({ 
   tenantId, 
   isAdmin = false, 
   isManager = false,
-  canEdit = false,
-  canDelete = false 
 }: AttachmentSectionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,33 +55,70 @@ export function AttachmentSection({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [selectedUpload, setSelectedUpload] = useState<File | null>(null);
+  const [thumbnailUrls, setThumbnailUrls] = useState<Record<string, string>>({});
 
-  const canUpload = isAdmin || isManager || canEdit;
+  const canUpload = isAdmin || isManager;
+  const errorMessage = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
   const fetchAttachments = useCallback(async () => {
     try {
       setLoading(true);
       const response = await tenantsAPI.getAttachments(tenantId);
       setAttachments(response.data || []);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error fetching attachments:', error);
-      toast.error(error.message || 'Failed to load attachments');
+      toast.error(errorMessage(error, 'Failed to load attachments'));
     } finally {
       setLoading(false);
     }
   }, [tenantId]);
 
   useEffect(() => {
-    fetchAttachments();
+    const timer = window.setTimeout(() => void fetchAttachments(), 0);
+    return () => window.clearTimeout(timer);
   }, [fetchAttachments]);
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  useEffect(() => {
+    let cancelled = false;
+    const objectUrls: string[] = [];
+
+    const loadThumbnails = async () => {
+      const imageAttachments = attachments.filter((attachment) => attachment.mimeType?.startsWith('image/'));
+      const entries = await Promise.all(imageAttachments.map(async (attachment) => {
+        try {
+          const blob = await tenantsAPI.previewAttachment(attachment.id);
+          if (cancelled) return null;
+          const url = window.URL.createObjectURL(blob);
+          objectUrls.push(url);
+          return [attachment.id, url] as const;
+        } catch (error) {
+          console.error('Error loading attachment thumbnail:', error);
+          return null;
+        }
+      }));
+
+      if (!cancelled) {
+        setThumbnailUrls(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null)));
+      }
+    };
+
+    void loadThumbnails();
+    return () => {
+      cancelled = true;
+      objectUrls.forEach((url) => window.URL.revokeObjectURL(url));
+    };
+  }, [attachments]);
+
+  const handleSelectedUpload = (file: File | null) => {
+    if (!file) {
+      setSelectedUpload(null);
+      return;
+    }
 
     if (file.size > 10 * 1024 * 1024) {
       toast.error('File size exceeds 10MB limit');
-      e.target.value = '';
+      setSelectedUpload(null);
       return;
     }
 
@@ -107,19 +139,25 @@ export function AttachmentSection({
 
     if (!allowedTypes.includes(file.type)) {
       toast.error('File type not supported. Please upload images, PDFs, Office documents, or text files.');
-      e.target.value = '';
+      setSelectedUpload(null);
       return;
     }
 
+    setSelectedUpload(file);
+  };
+
+  const handleFileUpload = async () => {
+    if (!selectedUpload) return;
+
     try {
       setUploading(true);
-      await tenantsAPI.uploadAttachment(tenantId, file);
+      await tenantsAPI.uploadAttachment(tenantId, selectedUpload);
       toast.success('File uploaded successfully!');
-      fetchAttachments();
-      e.target.value = '';
-    } catch (error: any) {
+      setSelectedUpload(null);
+      await fetchAttachments();
+    } catch (error: unknown) {
       console.error('Error uploading file:', error);
-      toast.error(error.message || 'Failed to upload file');
+      toast.error(errorMessage(error, 'Failed to upload file'));
     } finally {
       setUploading(false);
     }
@@ -129,64 +167,47 @@ export function AttachmentSection({
     try {
       setDownloadingId(attachment.id);
       
-      const token = localStorage.getItem('token');
-      if (!token) {
-        toast.error('You must be logged in to download files');
-        return;
-      }
-
-      const downloadUrl = `/api/tenants/attachments/${attachment.id}/download?token=${encodeURIComponent(token)}`;
-      
-      const response = await fetch(downloadUrl, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      
-      if (!response.ok) {
-        if (response.status === 401) {
-          toast.error('Authentication failed. Please log in again.');
-          return;
-        }
-        throw new Error(`Download failed: ${response.statusText}`);
-      }
-      
-      const blob = await response.blob();
+      const blob = await tenantsAPI.downloadAttachment(attachment.id);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
-      a.download = attachment.name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
+      try {
+        a.href = url;
+        a.download = attachment.name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } finally {
+        window.URL.revokeObjectURL(url);
+      }
       
       toast.success('Download started');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error downloading attachment:', error);
-      toast.error(error.message || 'Failed to download file');
+      toast.error(errorMessage(error, 'Failed to download file'));
     } finally {
       setDownloadingId(null);
     }
   };
 
   const handlePreview = async (attachment: Attachment) => {
+    let previewWindow: Window | null = null;
     try {
       setPreviewingId(attachment.id);
-      
-      const token = localStorage.getItem('token');
-      if (!token) {
-        toast.error('You must be logged in to preview files');
+      previewWindow = window.open('', '_blank');
+      if (!previewWindow) {
+        toast.error('Allow pop-ups to preview this attachment');
         return;
       }
 
-      const previewUrl = `/api/tenants/attachments/${attachment.id}/preview?token=${encodeURIComponent(token)}`;
-      
-      window.open(previewUrl, '_blank');
+      const blob = await tenantsAPI.previewAttachment(attachment.id);
+      const previewUrl = window.URL.createObjectURL(blob);
+      previewWindow.location.href = previewUrl;
+      window.setTimeout(() => window.URL.revokeObjectURL(previewUrl), 60_000);
       toast.success('Preview opened in new tab');
-    } catch (error: any) {
+    } catch (error: unknown) {
+      previewWindow?.close();
       console.error('Error previewing attachment:', error);
-      toast.error(error.message || 'Failed to preview file');
+      toast.error(errorMessage(error, 'Failed to preview file'));
     } finally {
       setPreviewingId(null);
     }
@@ -207,9 +228,9 @@ export function AttachmentSection({
       await tenantsAPI.deleteAttachment(attachmentId);
       toast.success('Attachment deleted successfully');
       fetchAttachments();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error deleting attachment:', error);
-      toast.error(error.message || 'Failed to delete attachment');
+      toast.error(errorMessage(error, 'Failed to delete attachment'));
     } finally {
       setDeletingId(null);
     }
@@ -239,9 +260,9 @@ export function AttachmentSection({
       setShowRenameDialog(false);
       setSelectedAttachment(null);
       fetchAttachments();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error renaming attachment:', error);
-      toast.error(error.message || 'Failed to rename attachment');
+      toast.error(errorMessage(error, 'Failed to rename attachment'));
     } finally {
       setRenaming(false);
     }
@@ -284,49 +305,38 @@ export function AttachmentSection({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200"
     >
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center shrink-0">
-            <FolderOpen className="w-5 h-5 text-purple-700" />
-          </div>
+      <Card>
+        <CardHeader>
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Attachments</h2>
-            <p className="text-sm text-gray-600">{attachments.length} file(s)</p>
+            <CardTitle>Attachments</CardTitle>
+            <CardDescription>{attachments.length} file(s)</CardDescription>
           </div>
-        </div>
+        </CardHeader>
+        <CardContent className="space-y-6">
 
         {canUpload && (
-          <div className="relative w-full sm:w-auto">
-            <input
-              type="file"
-              id="file-upload"
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              onChange={handleFileUpload}
-              disabled={uploading}
-            />
-            <Button
-              className="w-full sm:w-auto px-4 py-2 bg-purple-600 text-white hover:bg-purple-700 transition-colors disabled:opacity-50"
-              disabled={uploading}
-            >
-              {uploading ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Uploading...
-                </>
-              ) : (
-                <>
-                  <Upload className="w-4 h-4 mr-2" />
-                  Upload File
-                </>
-              )}
+          <div className="space-y-3">
+          <FileUpload
+            id="tenant-attachment"
+            value={selectedUpload}
+            onValueChange={handleSelectedUpload}
+            accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv,application/json,application/zip"
+            maxSize={10 * 1024 * 1024}
+            disabled={uploading}
+            title="Drop a tenant attachment here"
+            description="Images, PDFs, Office documents, text files, CSV, JSON, or ZIP"
+            buttonLabel="Select file"
+          />
+          <div className="flex justify-end">
+            <Button onClick={handleFileUpload} disabled={!selectedUpload || uploading} loading={uploading}>
+              {uploading ? 'Uploading...' : 'Upload file'}
             </Button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {loading ? (
+        {loading ? (
         <div className="flex items-center justify-center py-12">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
@@ -345,11 +355,8 @@ export function AttachmentSection({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           <AnimatePresence>
             {attachments.map((attachment) => {
-              const isImage = attachment.mimeType.startsWith('image/');
-              const token = localStorage.getItem('token');
-              const thumbnailUrl = isImage && token 
-                ? `/api/tenants/attachments/${attachment.id}/preview?token=${encodeURIComponent(token)}`
-                : null;
+              const isImage = attachment.mimeType?.startsWith('image/') ?? false;
+              const thumbnailUrl = isImage ? thumbnailUrls[attachment.id] : null;
               
               return (
                 <motion.div
@@ -364,9 +371,12 @@ export function AttachmentSection({
                   <div className="flex items-center gap-3 mb-3">
                     {isImage && thumbnailUrl ? (
                       <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-gray-200 bg-gray-50">
-                        <img 
+                        <Image
                           src={thumbnailUrl} 
                           alt={attachment.name}
+                          width={56}
+                          height={56}
+                          unoptimized
                           className="w-full h-full object-cover"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
@@ -476,7 +486,7 @@ export function AttachmentSection({
       )}
 
       {/* Rename Dialog */}
-      <Dialog open={showRenameDialog} onOpenChange={setShowRenameDialog}>
+          <Dialog open={showRenameDialog} onOpenChange={setShowRenameDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-gray-900">Rename Attachment</DialogTitle>
@@ -532,7 +542,9 @@ export function AttachmentSection({
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+          </Dialog>
+        </CardContent>
+      </Card>
     </motion.div>
   );
 }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures';
 import { 
   User, Landlord, Property, Unit, Tenant, 
   PaymentReport, PaymentPreview, Income, ServiceProvider, Lead, 
@@ -117,10 +118,9 @@ import {
   TenantStatsResponse,
   FreezeTenantRequest,
   FreezeTenantResponse,
-  TenantFreezeHistoryResponse,
   UnfreezeTenantRequest,
   UnfreezeTenantResponse,
-  UserRole,
+  TenantFreezeHistoryResponse,
   AcceptInvitationResponse,
   InvitePortalUserResponse,
   ResendInvitationResponse,
@@ -158,30 +158,6 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ;
 const api = axios.create({
   baseURL: API_BASE_URL,
 });
-
-// Helper function to format date for API
-const formatDateForAPI = (date: string | Date | undefined): string | undefined => {
-  if (!date) return undefined;
-  
-  try {
-    const dateObj = typeof date === 'string' ? new Date(date) : date;
-    
-    // Validate the date
-    if (isNaN(dateObj.getTime())) {
-      console.warn('Invalid date provided:', date);
-      return undefined;
-    }
-    
-    // Format as YYYY-MM-DD
-    const year = dateObj.getFullYear();
-    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const day = String(dateObj.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  } catch (error) {
-    console.error('Error formatting date:', error);
-    return undefined;
-  }
-};
 
 // Add token to requests
 api.interceptors.request.use((config) => {
@@ -301,26 +277,16 @@ export const authAPI = {
       return handleApiError(error);
     }
   },
-
-  register: async (
-    name: string,
-    email: string,
-    password: string,
-    role?: string
-  ): Promise<AuthResponse> => {
+  
+  register: async (name: string, email: string, password: string, role?: string): Promise<AuthResponse> => {
     try {
-      const response = await api.post('/auth/register', {
-        name,
-        email,
-        password,
-        role,
-      });
+      const response = await api.post('/auth/register', { name, email, password, role });
       return response.data;
     } catch (error) {
       return handleApiError(error);
     }
   },
-
+  
   getProfile: async (): Promise<User> => {
     try {
       const response = await api.get('/auth/profile');
@@ -330,38 +296,27 @@ export const authAPI = {
     }
   },
 
-  registerAdmin: async (
-    name: string,
-    email: string,
-    password: string
-  ): Promise<AuthResponse> => {
+  // NEW: Register Admin (First admin or by existing admin)
+  registerAdmin: async (name: string, email: string, password: string): Promise<AuthResponse> => {
     try {
-      const response = await api.post('/auth/register-admin', {
-        name,
-        email,
-        password,
-      });
+      const response = await api.post('/auth/register-admin', { name, email, password });
       return response.data;
     } catch (error) {
       return handleApiError(error);
     }
   },
 
-  changePassword: async (
-    currentPassword: string,
-    newPassword: string
-  ): Promise<{ message: string }> => {
+  // NEW: Change Password
+  changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
     try {
-      const response = await api.post('/auth/change-password', {
-        currentPassword,
-        newPassword,
-      });
+      const response = await api.post('/auth/change-password', { currentPassword, newPassword });
       return response.data;
     } catch (error) {
       return handleApiError(error);
     }
   },
 
+  // NEW: Get All Users (Admin only)
   getAllUsers: async (): Promise<User[]> => {
     try {
       const response = await api.get('/auth/users');
@@ -371,6 +326,7 @@ export const authAPI = {
     }
   },
 
+  // NEW: Get Pending Users (Admin only)
   getPendingUsers: async (): Promise<User[]> => {
     try {
       const response = await api.get('/auth/users/pending');
@@ -380,10 +336,8 @@ export const authAPI = {
     }
   },
 
-  updateUserRole: async (
-    userId: string,
-    role: UserRole
-  ): Promise<User> => {
+  // NEW: Update User Role (Admin only)
+  updateUserRole: async (userId: string, role: 'ADMIN' | 'MANAGER' | 'USER'): Promise<User> => {
     try {
       const response = await api.put(`/auth/users/${userId}/role`, { role });
       return response.data;
@@ -392,26 +346,15 @@ export const authAPI = {
     }
   },
 
-  approveUser: async (
-    userId: string,
-    isApproved: boolean
-  ): Promise<{ message: string; user: User }> => {
+  // NEW: Approve/Reject User (Admin only)
+  approveUser: async (userId: string, isApproved: boolean): Promise<{ message: string; user: User }> => {
     try {
-      const response = await api.put(`/auth/users/${userId}/approve`, {
-        isApproved,
-      });
+      const response = await api.put(`/auth/users/${userId}/approve`, { isApproved });
       return response.data;
     } catch (error) {
       return handleApiError(error);
     }
   },
-
-  // ─────────────────────────────────────────────────────────────
-  // PORTAL ONBOARDING / ACCOUNT MANAGEMENT (new)
-  // ─────────────────────────────────────────────────────────────
-
-  // Accept invitation — public, token-gated. Sets password, activates
-  // the account, and returns a JWT ready to use.
   acceptInvitation: async (
     userId: string,
     token: string,
@@ -495,45 +438,13 @@ export const authAPI = {
   },
 
   // Request a password reset — always 200 to avoid enumeration.
-  requestPasswordReset: async (
-    email: string
-  ): Promise<{
-    success: boolean;
-    message: string;
-    reset?: { link: string; expiresAt: string; token?: string };
-  }> => {
-    try {
-      const response = await api.post('/auth/forgot-password', { email });
-      return response.data;
-    } catch (error) {
-      return handleApiError(error);
-    }
-  },
-
-  // Reset password using a valid reset token.
-  resetPassword: async (
-    userId: string,
-    token: string,
-    newPassword: string
-  ): Promise<{ success: boolean; message: string }> => {
-    try {
-      const response = await api.post('/auth/reset-password', {
-        userId,
-        token,
-        newPassword,
-      });
-      return response.data;
-    } catch (error) {
-      return handleApiError(error);
-    }
-  },
 };
+
 export const landlordsAPI = {
   getAll: async (): Promise<Landlord[]> => {
     try {
       const response = await api.get('/landlords');
-      // Backend returns { success, data } OR a bare array depending on endpoint
-      return response.data?.data ?? response.data;
+      return response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -541,7 +452,7 @@ export const landlordsAPI = {
   getById: async (id: string): Promise<Landlord> => {
     try {
       const response = await api.get(`/landlords/${id}`);
-      return response.data?.data ?? response.data;
+      return response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -549,7 +460,7 @@ export const landlordsAPI = {
   create: async (data: Partial<Landlord>): Promise<Landlord> => {
     try {
       const response = await api.post('/landlords', data);
-      return response.data?.data ?? response.data;
+      return response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -557,7 +468,7 @@ export const landlordsAPI = {
   update: async (id: string, data: Partial<Landlord>): Promise<Landlord> => {
     try {
       const response = await api.put(`/landlords/${id}`, data);
-      return response.data?.data ?? response.data;
+      return response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -640,27 +551,38 @@ export const propertiesAPI = {
       return handleApiError(error);
     }
   },
-  getPropertyImage: async (id: string): Promise<Blob> => {
+  getPropertyImage: async (id: string): Promise<Blob | null> => {
     try {
       const response = await api.get(`/properties/${id}/image`, {
         responseType: 'blob',
       });
       return response.data;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      if (!axios.isAxiosError(error)) {
+        throw new Error('An unexpected error occurred');
+      }
+
+      if (error.response?.status === 404 || error.response?.status === 204) {
+        return null;
+      }
+
       // Special handling for blob error responses
       if (error.response && error.response.data instanceof Blob) {
+        let message = 'Failed to fetch property image';
         try {
           const errorText = await error.response.data.text();
           const errorData = JSON.parse(errorText);
-          throw new Error(errorData.message || 'Failed to fetch property image');
+          message = errorData.message || message;
         } catch {
-          throw new Error('Failed to fetch property image');
+          // Keep the fallback when the blob is not a JSON error response.
         }
+        throw new Error(message);
       }
       
       // For non-blob errors
       if (error.response) {
-        throw new Error(error.response.data.message || 'API request failed');
+        const responseData = error.response.data as { message?: string };
+        throw new Error(responseData.message || 'API request failed');
       } else if (error.request) {
         throw new Error('No response from server. Please check your connection.');
       } else {
@@ -1002,17 +924,23 @@ export const tenantsAPI = {
     }
   },
 
-  previewAttachment: async (attachmentId: string): Promise<void> => {
+  previewAttachment: async (attachmentId: string): Promise<Blob> => {
     try {
-      window.open(`/api/tenants/attachments/${attachmentId}/preview`, '_blank');
+      const response = await api.get(`/tenants/attachments/${attachmentId}/preview`, {
+        responseType: 'blob',
+      });
+      return response.data;
     } catch (error) {
       return handleApiError(error);
     }
   },
 
-  downloadAttachment: async (attachmentId: string): Promise<void> => {
+  downloadAttachment: async (attachmentId: string): Promise<Blob> => {
     try {
-      window.open(`/api/tenants/attachments/${attachmentId}/download`, '_blank');
+      const response = await api.get(`/tenants/attachments/${attachmentId}/download`, {
+        responseType: 'blob',
+      });
+      return response.data;
     } catch (error) {
       return handleApiError(error);
     }
@@ -1039,9 +967,6 @@ export const tenantsAPI = {
     }
   },
 
-    // =============================================
-  // FREEZE / UNFREEZE OPERATIONS (NEW)
-  // =============================================
   freeze: async (id: string, data: FreezeTenantRequest): Promise<FreezeTenantResponse> => {
     try {
       const response = await api.patch(`/tenants/${id}/freeze`, data);
@@ -1093,9 +1018,9 @@ export const paymentsAPI = {
     }
   },
 
-  getPaymentsByTenant: async (tenantId: string): Promise<PaymentReport[]> => {
+  getPaymentsByTenant: async (tenantId: string, options: { page?: number; limit?: number } = {}): Promise<PaymentReport[]> => {
     try {
-      const response = await api.get(`/payments/tenant/${tenantId}`);
+      const response = await api.get(`/payments/tenant/${tenantId}`, { params: options });
       
       // FIX: Extract data from the response structure { success, data, meta }
       if (!response.data || !response.data.success) {
@@ -1114,10 +1039,41 @@ export const paymentsAPI = {
     }
   },
 
-  previewPayment: async (tenantId: string, includeCredit: boolean = true): Promise<PaymentPreview> => {
+  getAllPaymentsByTenant: async (tenantId: string): Promise<PaymentReport[]> => {
+    const loadPage = async (page: number) => {
+      const { data } = await api.get<{ success: boolean; data: PaymentReport[]; meta: { page: number; total: number; totalPages: number } }>(
+        `/payments/tenant/${tenantId}`, { params: { page, limit: 100 } },
+      );
+      if (data?.success !== true || !Array.isArray(data.data) || data.meta?.page !== page ||
+        !Number.isSafeInteger(data.meta.total) || data.meta.total < 0 ||
+        !Number.isSafeInteger(data.meta.totalPages) || data.meta.totalPages < 0) {
+        throw new Error('The server did not return a complete payment history page.');
+      }
+      return data;
+    };
+    const first = await loadPage(1);
+    const reports = [...first.data];
+    for (let page = 2; page <= first.meta.totalPages; page += 1) {
+      const next = await loadPage(page);
+      if (next.meta.total !== first.meta.total || next.meta.totalPages !== first.meta.totalPages) {
+        throw new Error('Payment history changed during the download. Please retry.');
+      }
+      reports.push(...next.data);
+    }
+    if (reports.length !== first.meta.total || new Set(reports.map(report => report.id)).size !== reports.length ||
+      reports.some(report => !report.id || report.tenantId !== tenantId)) {
+      throw new Error('The server did not return the complete tenant payment history.');
+    }
+    return reports;
+  },
+
+  previewPayment: async (tenantId: string, options: { includeCredit?: boolean; paymentPeriod?: string } = {}): Promise<PaymentPreview> => {
     try {
       const response = await api.get(`/payments/preview/${tenantId}`, {
-        params: { includeCredit }
+        params: {
+          includeCredit: options.includeCredit ?? true,
+          ...(options.paymentPeriod ? { paymentPeriod: options.paymentPeriod } : {}),
+        }
       });
       
       // Extract data from response structure
@@ -1169,15 +1125,10 @@ export const paymentsAPI = {
 
   createPaymentReport: async (data: CreatePaymentReportRequest): Promise<CreatePaymentReportResponse> => {
     try {
-      // Format the paymentPeriod if it exists
-      const formattedPaymentPeriod = data.paymentPeriod 
-        ? formatDateForAPI(data.paymentPeriod) 
-        : undefined;
-      
       // Build the request data
       const requestData = {
         ...data,
-        paymentPeriod: formattedPaymentPeriod,
+        paymentPeriod: data.paymentPeriod,
         // Set defaults to match backend behavior
         handleOverpayment: data.handleOverpayment ?? true,
         updateExistingInvoices: data.updateExistingInvoices ?? true,
@@ -1290,6 +1241,14 @@ export const paymentsAPI = {
       throw new Error(message);
     }
   },
+  getPreparedReceipt: async (paymentReportId: string, tenantId: string) => {
+    const response = await api.get<unknown>(`/payments/${encodeURIComponent(paymentReportId)}/receipt`, {
+      params: { format: 'json', tenantId },
+      validateStatus: status => status === 200 || status === 403 || status === 404,
+    });
+    return { status: response.status, data: response.data };
+  },
+
     // NEW: Download receipt for a payment
   downloadReceipt: async (paymentReportId: string): Promise<Blob> => {
     try {
@@ -1445,6 +1404,35 @@ export const paymentsAPI = {
     }
   },
 
+};
+
+export const tenantReportsAPI = {
+  getPreparedPaymentReport: async (tenantId: string): Promise<unknown> => {
+    const response = await api.get<unknown>(`/whatsapp/payment-reports/${encodeURIComponent(tenantId)}/download`, {
+      params: { format: 'json' },
+    });
+    return response.data;
+  },
+  getPreparedComprehensiveReport: async (tenantId: string): Promise<unknown> => {
+    requireComprehensiveTenantReport();
+    const response = await api.get<unknown>(`/whatsapp/comprehensive-report/${encodeURIComponent(tenantId)}/download`, {
+      params: { format: 'json' },
+    });
+    return response.data;
+  },
+  downloadPaymentReport: async (tenantId: string): Promise<Blob> => {
+    const response = await api.get(`/whatsapp/payment-reports/${tenantId}/download`, { responseType: 'blob' });
+    return response.data;
+  },
+  downloadBillReport: async (tenantId: string): Promise<Blob> => {
+    const response = await api.get(`/whatsapp/bill-report/${tenantId}/download`, { responseType: 'blob' });
+    return response.data;
+  },
+  downloadComprehensiveReport: async (tenantId: string): Promise<Blob> => {
+    requireComprehensiveTenantReport();
+    const response = await api.get(`/whatsapp/comprehensive-report/${tenantId}/download`, { responseType: 'blob' });
+    return response.data;
+  },
 };
 
 // Invoice API functions
@@ -2312,36 +2300,26 @@ export const commissionsAPI = {
     }
   },
 
-  // NEW: Download commission invoice PDF
+  // Retrieve the authorized official PDF already stored by the server.
   downloadCommissionInvoice: async (commissionId: string): Promise<Blob> => {
     try {
-      const response = await api.get(
-        `/commissions/${commissionId}/commission-invoice/download`, // Using commissionId
-        {
-          responseType: 'blob',
-        }
-      );
-      return response.data;
-    } catch (error: any) {
-      console.error('Failed to download commission invoice:', error);
-      
-      // Special handling for blob error responses
-      if (error.response && error.response.data instanceof Blob) {
-        try {
-          const errorText = await error.response.data.text();
-          const errorData = JSON.parse(errorText);
-          throw new Error(errorData.message || 'Failed to download commission invoice');
-        } catch {
-          throw new Error('Failed to download commission invoice');
-        }
+      const { data: pdf } = await api.get<Blob>(`/commissions/${commissionId}/commission-invoice/download`, {
+        responseType: 'blob',
+      });
+      if (pdf.type.split(';')[0] !== 'application/pdf' || await pdf.slice(0, 5).text() !== '%PDF-') {
+        throw new Error('The server did not return the stored commission invoice PDF.');
       }
-      
-      // For non-blob errors
-      const message =
-        error?.response?.data?.message ||
-        error?.message ||
-        'Failed to download commission invoice';
-      throw new Error(message);
+      return pdf;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+
+      const body: unknown = error.response?.data;
+      const errorData = body instanceof Blob && body.type.includes('json')
+        ? await body.text().then((text) => JSON.parse(text)).catch(() => undefined)
+        : undefined;
+      throw new ApiError(errorData?.message || 'Failed to download the commission invoice PDF.', {
+        statusCode: error.response?.status,
+      });
     }
   },
 };
@@ -3755,24 +3733,25 @@ export const demandLettersAPI = {
     }
   },
 
-  // Update the downloadPDF function in lib/api.ts
   downloadPDF: async (id: string): Promise<Blob> => {
     try {
-      const response = await api.get(`/demand-letters/${id}/download`, {
-        responseType: 'blob', // Important: Tell axios to expect binary data
-      });
-      
-      // Return the blob directly
-      return response.data;
-    } catch (error: any) {
-      console.error('Failed to download demand letter PDF:', error);
-      
-      const errorData = error?.response?.data;
-      const message = errorData?.message || error?.message || 'Failed to download demand letter PDF';
-      
-      throw new ApiError(message, {
-        statusCode: error?.response?.status,
-        ...errorData
+      const response = await api.get<Blob>(`/demand-letters/${id}/download`, { responseType: 'blob' });
+      const pdf = response.data;
+
+      if (pdf.type.split(';')[0] !== 'application/pdf' || await pdf.slice(0, 5).text() !== '%PDF-') {
+        throw new Error('The server did not return the official PDF. Contact support to retrieve this demand letter.');
+      }
+
+      return pdf;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+
+      const body: unknown = error.response?.data;
+      const errorData = body instanceof Blob && body.type.includes('json')
+        ? await body.text().then((text) => JSON.parse(text)).catch(() => undefined)
+        : undefined;
+      throw new ApiError(errorData?.message || 'Failed to download demand letter PDF', {
+        statusCode: error.response?.status,
       });
     }
   },
@@ -4789,17 +4768,6 @@ export const otherIncomeAPI = {
     };
   },
 };
-
-// ==============================================================
-// PORTAL APIs 
-// landlordPortalAPI / tenantPortalAPI / providerPortalAPI
-// service-provider assignment endpoints (added to propertiesAPI style)
-//
-// Reuses the module-level `api` axios client (token interceptor +
-// 401 handling) and `handleApiError` already defined above.
-// ==============================================================
-
-// ---------- LANDLORD PORTAL (mounted at /api/portal/landlord) ----------
 export const landlordPortalAPI = {
   getProfile: async (): Promise<LandlordPortalProfileResponse> => {
     try {

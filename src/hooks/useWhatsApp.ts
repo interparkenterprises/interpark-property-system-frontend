@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import api from '@/lib/api';
+import { releaseFeatures, requireComprehensiveTenantReport } from '@/lib/releaseFeatures';
 
 // Supported document types
 const SUPPORTED_DOCUMENTS = [
@@ -179,6 +180,7 @@ export function useWhatsApp(): UseWhatsAppReturn {
     customMessage?: string
   ): Promise<WhatsAppSendResponse> => {
     try {
+      requireComprehensiveTenantReport();
       setIsLoading(true);
       setApiError(null);
 
@@ -290,7 +292,8 @@ export function useWhatsApp(): UseWhatsAppReturn {
   };
 
   return {
-    supportedDocuments: [...SUPPORTED_DOCUMENTS],
+    supportedDocuments: SUPPORTED_DOCUMENTS.filter(document =>
+      document !== 'Full Report' || releaseFeatures.comprehensiveTenantReport),
     sendDocument,
     sendAllPaymentReports,
     sendBillReport,

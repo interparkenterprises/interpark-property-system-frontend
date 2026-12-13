@@ -1,461 +1,334 @@
-'use client';
+'use client'
 
-import { useEffect, useState, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import { Landlord, User } from '@/types';
-import { landlordsAPI, authAPI } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import LandlordForm from '@/components/forms/LandlordForm';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext'
+import LinkedPortalAccount from '@/components/portal/LinkedPortalAccount'
+import { releaseFeatures } from '@/lib/releaseFeatures'
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
+import {
+  ArrowLeft,
+  Building2,
+  CalendarDays,
+  IdCard,
+  Mail,
+  MapPin,
+  Pencil,
+  Phone,
+  RefreshCw,
+  ShieldX,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
+import type { Landlord } from '@/types'
+import { landlordsAPI } from '@/lib/api'
+import LandlordForm from '@/components/forms/LandlordForm'
+import { useGlobalPermissions } from '@/app/providers/PermissionsProvider'
+import { useBreadcrumbAction, useBreadcrumbOverride } from '@/components/layout/BreadcrumbContext'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button, buttonStyles } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DetailItem, DetailList } from '@/components/ui/detail-list'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
+import { PageHeader } from '@/components/ui/page-header'
+import { Skeleton } from '@/components/ui/skeleton'
 
-type InviteResult = Awaited<ReturnType<typeof authAPI.invitePortalUser>>;
-type ResendResult = Awaited<ReturnType<typeof authAPI.resendInvitation>>;
+type LandlordApiResponse = Landlord | { data: Landlord }
 
-type PortalState =
-  | 'NOT_INVITED'
-  | 'PENDING_INVITATION'
-  | 'ACTIVE'
-  | 'SUSPENDED'
-  | 'DISABLED'
-  | 'UNKNOWN';
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
 
-function derivePortalState(user: User | null): PortalState {
-  if (!user) return 'NOT_INVITED';
-  switch (user.accountStatus) {
-    case 'PENDING_INVITATION':
-      return 'PENDING_INVITATION';
-    case 'ACTIVE':
-      return 'ACTIVE';
-    case 'SUSPENDED':
-      return 'SUSPENDED';
-    case 'DISABLED':
-      return 'DISABLED';
-    default:
-      return 'UNKNOWN';
-  }
+function formatEnumLabel(value: string) {
+  return value.replaceAll('_', ' ')
 }
 
-const STATUS_BADGE: Record<PortalState, { label: string; className: string }> = {
-  NOT_INVITED: {
-    label: 'Not Invited',
-    className: 'bg-gray-100 text-gray-700',
-  },
-  PENDING_INVITATION: {
-    label: 'Pending Invite',
-    className: 'bg-amber-100 text-amber-800',
-  },
-  ACTIVE: {
-    label: 'Invited',
-    className: 'bg-green-100 text-green-800',
-  },
-  SUSPENDED: {
-    label: 'Suspended',
-    className: 'bg-red-100 text-red-800',
-  },
-  DISABLED: {
-    label: 'Disabled',
-    className: 'bg-gray-200 text-gray-800',
-  },
-  UNKNOWN: {
-    label: 'Unknown',
-    className: 'bg-gray-100 text-gray-700',
-  },
-};
-
 export default function LandlordDetailPage() {
-  const params = useParams();
-  const router = useRouter();
-  const { isAdmin, isManager } = useAuth();
-  const canInvite = isAdmin || isManager;
+  const { isAdmin, isManager } = useAuth()
+  const params = useParams()
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const {
+    canViewLandlords,
+    canEditLandlord,
+    canDeleteLandlord,
+    canViewProperties,
+  } = useGlobalPermissions()
+  const [landlord, setLandlord] = useState<Landlord | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  const [landlord, setLandlord] = useState<Landlord | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(false);
-
-  // Linked portal user (source of truth for the account buttons)
-  const [portalUser, setPortalUser] = useState<User | null>(null);
-
-  // Action state
-  const [acting, setActing] = useState<
-    null | 'invite' | 'resend' | 'suspend' | 'reactivate'
-  >(null);
-  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const landlordId = params.id as string;
-  const portalState = derivePortalState(portalUser);
-  const badge = STATUS_BADGE[portalState];
-
-  const loadPortalUser = useCallback(async (landlordRecordId: string) => {
-    try {
-      // Uses the new scoped endpoint so MANAGERs can read it too.
-      const { user } = await authAPI.getPortalUserByProfile(
-        'LANDLORD',
-        landlordRecordId
-      );
-      setPortalUser(user ?? null);
-    } catch (err) {
-      // Non-fatal: page still works, just no portal buttons state
-      console.error('Failed to resolve portal user:', err);
-      setPortalUser(null);
-    }
-  }, []);
+  const landlordId = params.id as string
+  const editing = searchParams.get('edit') === 'true'
+  useBreadcrumbOverride(`/landlords/${landlordId}`, loading ? 'Loading…' : landlord?.name ?? 'Landlord details')
+  useBreadcrumbAction(editing ? 'Edit' : null)
 
   const fetchLandlord = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
     try {
-      const data = await landlordsAPI.getById(landlordId);
-      setLandlord(data);
-      await loadPortalUser(data.id);
+      const response = await landlordsAPI.getById(landlordId) as LandlordApiResponse
+      setLandlord('data' in response ? response.data : response)
     } catch (error) {
-      console.error('Error fetching landlord:', error);
+      console.error('Error fetching landlord:', error)
+      setLandlord(null)
+      setLoadError(error instanceof Error ? error.message : 'Landlord details could not be loaded.')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  }, [landlordId, loadPortalUser]);
+  }, [landlordId])
 
   useEffect(() => {
-    fetchLandlord();
-  }, [fetchLandlord]);
+    if (!canViewLandlords) return
+    const frame = window.requestAnimationFrame(() => void fetchLandlord())
+    return () => window.cancelAnimationFrame(frame)
+  }, [canViewLandlords, fetchLandlord])
 
   const handleDelete = async () => {
-    if (confirm('Are you sure you want to delete this landlord?')) {
-      try {
-        await landlordsAPI.delete(landlordId);
-        router.push('/dashboard/landlords');
-      } catch (error) {
-        console.error('Error deleting landlord:', error);
-      }
+    if (!canDeleteLandlord) {
+      setDeleteError("You don't have permission to delete landlords.")
+      return
     }
-  };
+
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await landlordsAPI.delete(landlordId)
+      router.push('/landlords')
+    } catch (error) {
+      console.error('Error deleting landlord:', error)
+      setDeleteError(error instanceof Error ? error.message : 'The landlord could not be deleted.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const showDetails = () => router.replace(`/landlords/${landlordId}`)
 
   const handleUpdateSuccess = () => {
-    setEditing(false);
-    fetchLandlord();
-  };
-
-  const clearFeedback = () => {
-    setActionError(null);
-    setInviteResult(null);
-  };
-
-  const surfaceError = (err: any, fallback: string) => {
-    setActionError(err?.response?.data?.message || err?.message || fallback);
-  };
-
-  // ── Actions ───────────────────────────────────────────────
-
-  const handleInvite = async () => {
-    if (!landlord?.email) {
-      setActionError('This landlord has no email address on file. Add one first.');
-      return;
-    }
-    if (!confirm(`Send a portal invitation to ${landlord.email}?`)) return;
-
-    setActing('invite');
-    clearFeedback();
-    try {
-      const result = await authAPI.invitePortalUser({
-        role: 'LANDLORD',
-        profileId: landlord.id,
-        email: landlord.email,
-        name: landlord.name,
-      });
-      setInviteResult(result);
-      setPortalUser(result.user); // immediately reflect PENDING_INVITATION
-    } catch (err) {
-      surfaceError(err, 'Failed to send invitation.');
-    } finally {
-      setActing(null);
-    }
-  };
-
-  const handleResend = async () => {
-    if (!portalUser) return;
-    if (!confirm(`Resend invitation to ${portalUser.email}?`)) return;
-
-    setActing('resend');
-    clearFeedback();
-    try {
-      // Backend returns { success, message, emailSent, invitation } — no user.
-      // Synthesise the banner shape from what we already hold.
-      const result: ResendResult = await authAPI.resendInvitation(portalUser.id);
-      setInviteResult({
-        success: true,
-        message: result.message,
-        user: portalUser,
-        emailSent: result.emailSent,
-        invitation: result.invitation,
-      } as InviteResult);
-    } catch (err) {
-      surfaceError(err, 'Failed to resend invitation.');
-    } finally {
-      setActing(null);
-    }
-  };
-
-  const handleSuspend = async () => {
-    if (!portalUser) return;
-    if (!confirm(`Suspend ${portalUser.name}'s portal access?`)) return;
-
-    setActing('suspend');
-    clearFeedback();
-    try {
-      const result = await authAPI.suspendPortalUser(portalUser.id);
-      // Backend returns { success, message, user } — user has accountStatus.
-      setPortalUser({
-        ...portalUser,
-        ...result.user,
-      } as User);
-    } catch (err) {
-      surfaceError(err, 'Failed to suspend portal user.');
-    } finally {
-      setActing(null);
-    }
-  };
-
-  const handleReactivate = async () => {
-    if (!portalUser) return;
-    if (!confirm(`Reactivate ${portalUser.name}'s portal access?`)) return;
-
-    setActing('reactivate');
-    clearFeedback();
-    try {
-      const result = await authAPI.reactivatePortalUser(portalUser.id);
-      setPortalUser({
-        ...portalUser,
-        ...result.user,
-      } as User);
-    } catch (err) {
-      surfaceError(err, 'Failed to reactivate portal user.');
-    } finally {
-      setActing(null);
-    }
-  };
-
-  // ── Render ────────────────────────────────────────────────
-
-  if (loading) {
-    return <div>Loading...</div>;
+    router.replace(`/landlords/${landlordId}`)
+    void fetchLandlord()
   }
+
+  if (!canViewLandlords) {
+    return (
+      <EmptyState
+        icon={ShieldX}
+        title="Access denied"
+        description="You don't have permission to view landlord records."
+        className="min-h-64"
+        action={<Link href="/dashboard" className={buttonStyles({ variant: 'outline' })}>Back to dashboard</Link>}
+      />
+    )
+  }
+
+  if (loading) return <LandlordDetailsSkeleton />
 
   if (!landlord) {
-    return <div>Landlord not found</div>;
-  }
-
-  if (editing) {
     return (
-      <div>
-        <div className="flex flex-col gap-4 mb-6 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-2xl font-semibold text-gray-800">Edit Landlord</h1>
-          <Button
-            variant="secondary"
-            onClick={() => setEditing(false)}
-            className="w-full sm:w-auto"
-          >
-            Cancel
-          </Button>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow">
-          <LandlordForm
-            landlord={landlord}
-            onSuccess={handleUpdateSuccess}
-            onCancel={() => setEditing(false)}
-          />
-        </div>
-      </div>
-    );
+      <EmptyState
+        icon={UserRound}
+        title="Landlord unavailable"
+        description={loadError || 'The landlord record could not be loaded.'}
+        className="min-h-64"
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Link href="/landlords" className={buttonStyles({ variant: 'outline' })}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to landlords
+            </Link>
+            <Button onClick={() => void fetchLandlord()}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Retry
+            </Button>
+          </div>
+        }
+      />
+    )
   }
 
-  const showInvite = canInvite && portalState === 'NOT_INVITED';
-  const showResend = canInvite && portalState === 'PENDING_INVITATION';
-  const showSuspend = canInvite && portalState === 'ACTIVE';
-  const showReactivate = canInvite && portalState === 'SUSPENDED';
+  if (editing && canEditLandlord) {
+    return (
+      <div className="max-w-4xl space-y-6 pb-4">
+        <PageHeader
+          title="Edit Landlord"
+          description={`Update contact information for ${landlord.name}.`}
+          actions={
+            <Button variant="outline" size="sm" onClick={showDetails}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to details
+            </Button>
+          }
+        />
+        <LandlordForm landlord={landlord} onSuccess={handleUpdateSuccess} onCancel={showDetails} />
+      </div>
+    )
+  }
+
+  const properties = landlord.properties ?? []
+  const contactDescription = [landlord.email, landlord.phone].filter(Boolean).join(' · ')
 
   return (
-    <div>
-      {/* Responsive header */}
-      <div className="flex flex-col gap-4 mb-6 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-gray-800 wrap-break-word">
-            {landlord.name}
-          </h1>
-          {portalUser && (
-            <div className="mt-2 flex items-center gap-2">
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
+    <div className="min-w-0 space-y-6 pb-4">
+      <PageHeader
+        title={landlord.name}
+        description={contactDescription || 'Landlord contact and property information.'}
+        leading={<Badge variant={properties.length > 0 ? 'secondary' : 'neutral'} className="mt-1">{properties.length} {properties.length === 1 ? 'property' : 'properties'}</Badge>}
+        actions={
+          <>
+            <Link href="/landlords" className={buttonStyles({ variant: 'outline', size: 'sm' })}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to landlords
+            </Link>
+            {canEditLandlord && (
+              <Button size="sm" onClick={() => router.push(`/landlords/${landlordId}?edit=true`)}>
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Edit landlord
+              </Button>
+            )}
+            {canDeleteLandlord && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  setDeleteError(null)
+                  setDeleteDialogOpen(true)
+                }}
               >
-                {badge.label}
-              </span>
-            </div>
-          )}
-        </div>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete landlord
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap gap-2">
-          {showInvite && (
-            <Button
-              variant="secondary"
-              onClick={handleInvite}
-              disabled={acting === 'invite' || !landlord.email}
-              title={!landlord.email ? 'Add an email address first' : undefined}
-              className="flex-1 sm:flex-none"
-            >
-              {acting === 'invite' ? 'Sending…' : 'Invite Landlord'}
-            </Button>
-          )}
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
+        {releaseFeatures.landlordPortal && (isAdmin || isManager) && <LinkedPortalAccount key={landlord.id} role="LANDLORD" tenant={landlord} />}
+      <Card>
+          <CardHeader className="border-b border-border">
+            <CardTitle>Landlord information</CardTitle>
+            <CardDescription>Identity and contact details for this landlord.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DetailList>
+              <DetailItem label="Name" icon={<UserRound className="h-4 w-4" />}>{landlord.name}</DetailItem>
+              <DetailItem label="Email" icon={<Mail className="h-4 w-4" />}>{landlord.email || 'Not provided'}</DetailItem>
+              <DetailItem label="Phone" icon={<Phone className="h-4 w-4" />}>{landlord.phone || 'Not provided'}</DetailItem>
+              <DetailItem label="Address" icon={<MapPin className="h-4 w-4" />}>{landlord.address || 'Not provided'}</DetailItem>
+              <DetailItem label="ID number" icon={<IdCard className="h-4 w-4" />}>{landlord.idNumber || 'Not provided'}</DetailItem>
+              <DetailItem label="Created" icon={<CalendarDays className="h-4 w-4" />}>{dateFormatter.format(new Date(landlord.createdAt))}</DetailItem>
+            </DetailList>
+          </CardContent>
+        </Card>
 
-          {showResend && (
-            <Button
-              variant="secondary"
-              onClick={handleResend}
-              disabled={acting === 'resend'}
-              className="flex-1 sm:flex-none"
-            >
-              {acting === 'resend' ? 'Resending…' : 'Resend Invite'}
-            </Button>
-          )}
-
-          {showSuspend && (
-            <Button
-              variant="danger"
-              onClick={handleSuspend}
-              disabled={acting === 'suspend'}
-              className="flex-1 sm:flex-none"
-            >
-              {acting === 'suspend' ? 'Suspending…' : 'Suspend'}
-            </Button>
-          )}
-
-          {showReactivate && (
-            <Button
-              variant="secondary"
-              onClick={handleReactivate}
-              disabled={acting === 'reactivate'}
-              className="flex-1 sm:flex-none"
-            >
-              {acting === 'reactivate' ? 'Reactivating…' : 'Re-Activate'}
-            </Button>
-          )}
-
-          <Button
-            onClick={() => setEditing(true)}
-            className="flex-1 sm:flex-none"
-          >
-            Edit
-          </Button>
-          <Button
-            variant="danger"
-            onClick={handleDelete}
-            className="flex-1 sm:flex-none"
-          >
-            Delete
-          </Button>
-        </div>
+        <Card>
+          <CardHeader className="border-b border-border">
+            <CardTitle>Associated properties</CardTitle>
+            <CardDescription>Properties currently connected to this landlord record.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {properties.length === 0 ? (
+              <EmptyState
+                icon={Building2}
+                title="No properties assigned"
+                description="This landlord does not currently have an associated property."
+                className="min-h-52 border-0 bg-transparent"
+              />
+            ) : (
+              <div className="divide-y divide-border">
+                {properties.map((property) => (
+                  <div key={property.id} className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      {canViewProperties ? (
+                        <Link
+                          href={`/properties/${property.id}`}
+                          className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {property.name}
+                        </Link>
+                      ) : (
+                        <p className="font-medium text-foreground">{property.name}</p>
+                      )}
+                      <p className="mt-1 text-sm text-muted-foreground">{property.address}</p>
+                      {property.lrNumber && <p className="mt-1 text-xs text-muted-foreground">LR: {property.lrNumber}</p>}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Badge variant="neutral">{formatEnumLabel(property.form)}</Badge>
+                      <Badge variant="secondary">{formatEnumLabel(property.usage)}</Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      {actionError && (
-        <div className="mb-6 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {actionError}
-        </div>
-      )}
-
-      {inviteResult && (
-        <div className="mb-6 rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-          <p className="font-medium">{inviteResult.message}</p>
-          <p className="mt-1">
-            {inviteResult.emailSent
-              ? `Invitation email sent to ${inviteResult.user.email}.`
-              : 'Email could not be sent — share the link below manually.'}
-          </p>
-          <p className="mt-2 break-all text-xs">
-            <span className="font-medium">Invite link: </span>
-            <a href={inviteResult.invitation.link} className="underline">
-              {inviteResult.invitation.link}
-            </a>
-          </p>
-          <p className="mt-1 text-xs">
-            Expires:{' '}
-            {new Date(inviteResult.invitation.expiresAt).toLocaleString()}
-          </p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-lg shadow">
-          <h2 className="text-lg font-semibold mb-4">Landlord Information</h2>
-          <dl className="space-y-3">
-            <div>
-              <dt className="text-sm font-medium text-gray-500">Name</dt>
-              <dd className="text-sm text-gray-900">{landlord.name}</dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-gray-500">Email</dt>
-              <dd className="text-sm text-gray-900">
-                {landlord.email || 'N/A'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-gray-500">Phone</dt>
-              <dd className="text-sm text-gray-900">
-                {landlord.phone || 'N/A'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-gray-500">Address</dt>
-              <dd className="text-sm text-gray-900">
-                {landlord.address || 'N/A'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-gray-500">Properties</dt>
-              <dd className="text-sm text-gray-900">
-                {(landlord.properties ?? []).length}
-              </dd>
-            </div>
-            {portalUser && (
-              <>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">
-                    Portal Account
-                  </dt>
-                  <dd className="text-sm text-gray-900">{portalUser.email}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">
-                    Last Login
-                  </dt>
-                  <dd className="text-sm text-gray-900">
-                    {portalUser.lastLoginAt
-                      ? new Date(portalUser.lastLoginAt).toLocaleString()
-                      : 'Never'}
-                  </dd>
-                </div>
-              </>
-            )}
-          </dl>
-        </div>
-
-        <div className="bg-white p-6 rounded-lg shadow">
-          <h2 className="text-lg font-semibold mb-4">Properties</h2>
-          {(landlord.properties ?? []).length === 0 ? (
-            <p className="text-gray-500">No properties assigned</p>
-          ) : (
-            <div className="space-y-3">
-              {(landlord.properties ?? []).map((property) => (
-                <div
-                  key={property.id}
-                  className="border-b pb-2 last:border-b-0"
-                >
-                  <h3 className="font-medium">{property.name}</h3>
-                  <p className="text-sm text-gray-600">{property.address}</p>
-                  <p className="text-xs text-gray-500 capitalize">
-                    {property.form.toLowerCase()}
-                  </p>
-                </div>
-              ))}
+      <Dialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          if (deleting) return
+          setDeleteDialogOpen(open)
+          if (!open) setDeleteError(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete landlord?</DialogTitle>
+            <DialogDescription>
+              This will permanently delete {landlord.name}. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <div className="px-5 py-4">
+              <Alert variant="destructive">
+                <AlertTitle>Unable to delete landlord</AlertTitle>
+                <AlertDescription>{deleteError}</AlertDescription>
+              </Alert>
             </div>
           )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deleting}>Cancel</Button>
+            <Button variant="destructive" loading={deleting} onClick={() => void handleDelete()}>
+              {!deleting && <Trash2 className="h-4 w-4" aria-hidden="true" />}
+              {deleting ? 'Deleting landlord...' : 'Delete landlord'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function LandlordDetailsSkeleton() {
+  return (
+    <div className="space-y-6" aria-label="Loading landlord details" aria-busy="true">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-64 max-w-full" />
+          <Skeleton className="h-4 w-80 max-w-full" />
         </div>
+        <Skeleton className="h-8 w-56" />
+      </div>
+      <div className="grid gap-6 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
+        <Skeleton className="h-96 w-full" />
+        <Skeleton className="h-96 w-full" />
       </div>
     </div>
-  );
+  )
 }

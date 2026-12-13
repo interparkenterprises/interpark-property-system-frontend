@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { isPortalReleased, releasedPortalPath } from '@/lib/releaseFeatures';
 import { useRouter } from 'next/navigation';
 import {
   User,
@@ -38,7 +39,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string, role?: string) => Promise<void>;
   logout: () => void;
-  refreshAccess: () => Promise<void>;
+  refreshAccess: () => Promise<UserWithAccess | undefined>;
   refreshUserData: () => Promise<void>;
 
   hasPermission: (code: string | string[]) => boolean;
@@ -214,36 +215,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return null;
   };
 
-  // ── NEW: detect the portal envelope from any profile shape ──
-  const extractPortal = (profile: any): PortalEnvelope | null => {
-    if (!profile || typeof profile !== 'object') return null;
-
-    // Backend may return an explicit envelope
-    if (profile.portal && typeof profile.portal === 'object' && 'portal' in profile.portal) {
-      return profile.portal as PortalEnvelope;
-    }
-
-    if (
-      profile.currentAccess &&
-      profile.currentAccess.portal &&
-      typeof profile.currentAccess.portal === 'object'
-    ) {
-      return profile.currentAccess.portal as PortalEnvelope;
-    }
-
-    // Fallback: derive from role if the backend only sends role
-    if (typeof profile.role === 'string' && (PORTAL_ROLES as readonly string[]).includes(profile.role)) {
-      return {
-        portal: profile.role as PortalEnvelope['portal'],
-        profileId:
-          profile.landlordProfileId ??
-          profile.tenantProfileId ??
-          profile.serviceProviderProfileId ??
-          null,
-      };
-    }
-
-    return null;
+  const extractPortal = (profile: {
+    portal?: PortalEnvelope | null;
+    currentAccess?: { portal?: PortalEnvelope | null };
+    role?: unknown;
+    landlordProfileId?: string;
+    tenantProfileId?: string;
+    serviceProviderProfileId?: string;
+  }): PortalEnvelope | null => {
+    const declared = profile.portal?.portal != null ? profile.portal : profile.currentAccess?.portal;
+    if (declared?.portal != null) return declared;
+    const role = PORTAL_ROLES.find((candidate) => candidate === profile.role);
+    return role ? {
+      portal: role,
+      profileId: profile.landlordProfileId ?? profile.tenantProfileId ?? profile.serviceProviderProfileId ?? null,
+    } : null;
   };
 
   // Build full user with RBAC data
@@ -302,7 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: profile.email,
       // For portal users we keep the literal portal role so that
       // `user.role === 'LANDLORD'` works in legacy checks too.
-      role: isPortalUser ? (portalEnvelope!.portal as any) : userRole,
+      role: portalEnvelope?.portal ?? userRole,
       createdAt: profile.createdAt,
       permissions: userPermissions,
       propertyAccess: propertyAccess,
@@ -399,6 +385,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return baseUser;
   }, []);
 
+  function verifyPortalSession(identity: Pick<User, 'portal' | 'accountStatus'>) {
+    const role = identity.portal?.portal;
+    if (role == null) return;
+    if (!isPortalReleased(role) || (identity.accountStatus && identity.accountStatus !== 'ACTIVE')) {
+      localStorage.removeItem('token');
+      removeAuthCookie();
+      sessionStorage.removeItem('redirectAfterLogin');
+      throw new Error('This portal is unavailable for your account.');
+    }
+  }
+
   // Optimized initialization - handles page refreshes properly
   useEffect(() => {
     if (initialCheckComplete.current) return;
@@ -415,6 +412,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const profile = await authAPI.getProfile();
         const fullUser = await buildUserWithAccess(profile);
+        verifyPortalSession(fullUser);
 
         if (!fullUser.isEnabled) {
           router.push('/account-disabled');
@@ -474,6 +472,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const response = await authAPI.login(email, password);
 
+      verifyPortalSession({ portal: extractPortal(response) ?? undefined });
       localStorage.setItem('token', response.token);
       setAuthCookie(response.token);
 
@@ -489,10 +488,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const profileWithFlags = {
         ...profile,
         requiresPasswordChange: requiresChange || profile.requiresPasswordChange,
-        portal: (response as any).portal ?? profile.portal,
+        portal: extractPortal(response) ?? profile.portal,
       };
 
       const fullUser = await buildUserWithAccess(profileWithFlags);
+      verifyPortalSession(fullUser);
 
       if (!fullUser.isEnabled) {
         router.push('/account-disabled');
@@ -528,17 +528,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const stored = sessionStorage.getItem('redirectAfterLogin');
       const isPortal = !!fullUser.portal?.portal;
-      const portalPrefix = isPortal
-        ? `/${fullUser.portal!.portal!.toLowerCase()}`
-        : null;
-
-      const safeStored =
-        stored &&
-        stored !== '/login' &&
-        stored !== '/unauthorized' &&
-        (!portalPrefix || stored.startsWith(portalPrefix))
-          ? stored
-          : null;
+      const safeStored = stored?.startsWith('/') && !stored.startsWith('//') &&
+        stored !== '/login' && stored !== '/unauthorized' &&
+        (!isPortal || releasedPortalPath(fullUser.portal?.portal, stored)) ? stored : null;
 
       if (safeStored) {
         sessionStorage.removeItem('redirectAfterLogin');
@@ -559,6 +551,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const profile = await authAPI.getProfile();
     const fullUser = await buildUserWithAccess(profile);
+    verifyPortalSession(fullUser);
 
     setUser(fullUser);
     setPermissions(fullUser.permissions || []);
@@ -617,6 +610,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const profile = await authAPI.getProfile();
       const fullUser = await buildUserWithAccess(profile);
+      try {
+        verifyPortalSession(fullUser);
+      } catch {
+        logout();
+        return;
+      }
 
       permissionCache.clear();
 
@@ -636,6 +635,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           permissionCache.set(perm, true);
         });
       }
+      return fullUser;
     } catch (err) {
       if (typeof err === 'object' && err !== null && 'response' in err) {
         const resp = (err as any).response;

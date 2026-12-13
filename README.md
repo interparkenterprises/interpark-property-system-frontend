@@ -54,8 +54,7 @@ The Interpark Property Management System is a comprehensive frontend application
 ### Data & Reporting
 - **Recharts 3** - React charting library for dashboards
 - **ExcelJS 4** - Excel file generation and manipulation
-- **jsPDF 4** - PDF generation
-- **jspdf-autotable** - PDF table formatting
+- **React-PDF** - PDF generation
 
 ### Utilities
 - **date-fns 4** - Modern date utility library

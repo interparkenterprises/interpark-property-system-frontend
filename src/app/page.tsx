@@ -1,619 +1,319 @@
-'use client';
+'use client'
 
-import { useState } from 'react';
-import type { ReactNode } from 'react';
-import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useState } from 'react'
+import Link from 'next/link'
+import type { LucideIcon } from 'lucide-react'
 import {
   ArrowRight,
   BarChart3,
   Building2,
   CheckCircle2,
-  Clock,
+  Clock3,
   FileText,
   Home,
   Menu,
-  Receipt,
+  ReceiptText,
   ShieldCheck,
+  Smartphone,
   TrendingUp,
   Users,
-  Wallet,
+  WalletCards,
   X,
-} from 'lucide-react';
+} from 'lucide-react'
+import { AuthBackground, AuthLogo } from '@/components/auth/AuthShell'
+import { buttonStyles } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 
-/* ------------------------------------------------------------------ */
-/*  Static content lives outside the component so it is not re-created */
-/*  on every render.                                                   */
-/* ------------------------------------------------------------------ */
-
-const NAV_LINKS = [
+const navigation = [
   { label: 'Features', href: '#features' },
-  { label: 'How it works', href: '#lifecycle' },
-  { label: 'Why Interpark', href: '#why' },
-] as const;
+  { label: 'How It Works', href: '#lifecycle' },
+  { label: 'Why InterPark', href: '#why' },
+] as const
 
-const STATS = [
-  { value: '1 Dashboard', label: 'For every property, unit and tenant' },
-  { value: 'Any Device', label: 'Responsive access from phone or desktop' },
-  { value: 'Role-Based', label: 'Granular access control per team member' },
-  { value: 'PDF-Ready', label: 'Statements, arrears and payment reports' },
-] as const;
+const highlights: { icon: LucideIcon; value: string; description: string }[] = [
+  { icon: Building2, value: 'Unified dashboard', description: 'Every property, unit and tenant in one workspace.' },
+  { icon: Smartphone, value: 'Any device', description: 'Responsive access from phone, tablet or desktop.' },
+  { icon: ShieldCheck, value: 'Role-based', description: 'Granular access control for every team member.' },
+  { icon: FileText, value: 'PDF-ready', description: 'Statements, arrears and payment reports prepared to share.' },
+]
 
-const FEATURES: { icon: ReactNode; title: string; description: string }[] = [
+const features: { icon: LucideIcon; title: string; description: string }[] = [
   {
-    icon: <Building2 className="h-7 w-7 text-[#005478]" />,
+    icon: Building2,
     title: 'Property Portfolio',
-    description:
-      'Every property in one register — landlord, location, land reference, usage type and settlement bank details.',
+    description: 'Every property in one register — landlord, location, land reference, usage type and settlement bank details.',
   },
   {
-    icon: <Home className="h-7 w-7 text-[#005478]" />,
+    icon: Home,
     title: 'Units & Occupancy',
-    description:
-      'Track units by type, floor, size, bedrooms and rent, so vacant and occupied space is visible at a glance.',
+    description: 'Track units by type, floor, size, bedrooms and rent, so vacant and occupied space is visible at a glance.',
   },
   {
-    icon: <Users className="h-7 w-7 text-[#005478]" />,
+    icon: Users,
     title: 'Tenant Management',
-    description:
-      'Centralise tenant records, contacts, KRA PINs and move-out history — no more scattered files or lost contacts.',
+    description: 'Centralise tenant records, contacts, KRA PINs and move-out history — no more scattered files or lost contacts.',
   },
   {
-    icon: <FileText className="h-7 w-7 text-[#005478]" />,
+    icon: FileText,
     title: 'Leases & Agreements',
-    description:
-      'Capture rent, term and rent start dates, deposits, escalation frequency and payment policy against each tenant.',
+    description: 'Capture rent, term and rent start dates, deposits, escalation frequency and payment policy against each tenant.',
   },
   {
-    icon: <Receipt className="h-7 w-7 text-[#005478]" />,
+    icon: ReceiptText,
     title: 'Invoicing & Billing',
-    description:
-      'Generate rent, service charge and VAT invoices on the payment policy you set — monthly, quarterly or annually.',
+    description: 'Generate rent, service charge and VAT invoices on the payment policy you set — monthly, quarterly or annually.',
   },
   {
-    icon: <Wallet className="h-7 w-7 text-[#005478]" />,
+    icon: WalletCards,
     title: 'Payment Tracking',
-    description:
-      'Record every payment received, flag partial payments, and surface arrears while they are still small.',
+    description: 'Record every payment received, flag partial payments, and surface arrears while they are still small.',
   },
   {
-    icon: <BarChart3 className="h-7 w-7 text-[#005478]" />,
+    icon: BarChart3,
     title: 'Reports & Statements',
-    description:
-      'Tenant statements, arrears and payment histories, exportable as clean PDFs for landlords and accountants.',
+    description: 'Tenant statements, arrears and payment histories, exportable as clean PDFs for landlords and accountants.',
   },
   {
-    icon: <TrendingUp className="h-7 w-7 text-[#005478]" />,
+    icon: TrendingUp,
     title: 'Analytics & Insights',
-    description:
-      'Date-filtered dashboards — month, quarter, year or custom range — showing collections, occupancy and arrears trends.',
+    description: 'Date-filtered dashboards — month, quarter, year or custom range — showing collections, occupancy and arrears trends.',
   },
   {
-    icon: <ShieldCheck className="h-7 w-7 text-[#005478]" />,
+    icon: ShieldCheck,
     title: 'Secure, Role-Based Access',
-    description:
-      'Give managers, agents and landlords scoped permissions per property, with an audit trail of who changed what.',
+    description: 'Give managers, agents and landlords scoped permissions per property, with an audit trail of who changed what.',
   },
-];
+]
 
-const LIFECYCLE = [
-  { step: '01', title: 'Property', text: 'Register the property, landlord and bank details.' },
-  { step: '02', title: 'Units', text: 'Add units with type, size, rent and status.' },
-  { step: '03', title: 'Tenant', text: 'Capture contacts, KRA PIN, deposit and lease terms.' },
-  { step: '04', title: 'Lease', text: 'Set rent, start dates, escalation and payment policy.' },
-  { step: '05', title: 'Invoice', text: 'Generate rent, service charge and VAT invoices.' },
-  { step: '06', title: 'Payment', text: 'Record and reconcile every payment received.' },
-  { step: '07', title: 'Reports', text: 'Produce statements, arrears and exports in one click.' },
-] as const;
+const lifecycle = [
+  { step: '01', title: 'Property', description: 'Register the property, landlord and bank details.' },
+  { step: '02', title: 'Units', description: 'Add units with type, size, rent and status.' },
+  { step: '03', title: 'Tenant', description: 'Capture contacts, KRA PIN, deposit and lease terms.' },
+  { step: '04', title: 'Lease', description: 'Set rent, start dates, escalation and payment policy.' },
+  { step: '05', title: 'Invoice', description: 'Generate rent, service charge and VAT invoices.' },
+  { step: '06', title: 'Payment', description: 'Record and reconcile every payment received.' },
+  { step: '07', title: 'Reports', description: 'Produce statements, arrears and exports in one click.' },
+] as const
 
-const WHY_ITEMS = [
+const benefits = [
   'See arrears the moment they appear, not at month end',
   'One source of truth for every property, unit and tenant',
   'Invoices generated consistently on each payment policy',
   'Audit-ready payment history you can hand to a landlord or accountant',
   'Demand letters and notices raised straight from the tenant record',
   'Secure, role-based access for managers, agents and landlords',
-] as const;
+] as const
 
-/* ------------------------------------------------------------------ */
-/*  Shared motion presets                                              */
-/* ------------------------------------------------------------------ */
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5 } },
-};
-
-const staggerParent = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.08, delayChildren: 0.05 },
-  },
-};
-
-const viewportOnce = { once: true, amount: 0.2 } as const;
-
-/* ------------------------------------------------------------------ */
-/*  Page                                                              */
-/* ------------------------------------------------------------------ */
+const sectionWidth = 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8'
 
 export default function HomePage() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <div className="relative min-h-screen scroll-smooth bg-linear-to-br from-[#005478] to-[#1C2B3A]">
-      {/* Decorative background layers */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute inset-0 bg-black/40" />
-        <div className="absolute -top-32 -left-32 h-72 w-72 rounded-full bg-[#00A8C6]/20 blur-3xl sm:h-96 sm:w-96" />
-        <div className="absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-[#00A8C6]/10 blur-3xl sm:h-112 sm:w-md" />
-        <div className="absolute top-1/3 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-[#00A8C6]/5 blur-3xl" />
-      </div>
+    <div id="top" className="min-h-dvh bg-background text-foreground">
+      <AuthBackground className="min-h-dvh">
+        <div className="relative z-10 flex min-h-dvh flex-col">
+          <header className="border-b border-white/50 bg-card/78 backdrop-blur-md dark:border-white/10 dark:bg-card/78">
+            <nav aria-label="Main navigation" className={cn(sectionWidth, 'flex min-h-18 items-center justify-between gap-5 pr-16 sm:pr-20 lg:px-8')}>
+              <Link href="/" aria-label="InterPark homepage" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <AuthLogo className="h-11 w-42 sm:w-44" />
+              </Link>
 
-      {/* ============================= NAV ============================= */}
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0B1A26]/85 backdrop-blur-md">
-        <nav
-          aria-label="Main"
-          className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8"
-        >
-          <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-[#00A8C6] focus-visible:outline-none">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#00A8C6]">
-              <Building2 className="h-5 w-5 text-white" />
-            </span>
-            <span className="flex flex-col leading-none">
-              <span className="text-sm font-extrabold tracking-wider text-white sm:text-base">
-                INTERPARK
-              </span>
-              <span className="mt-0.5 hidden text-[10px] font-medium tracking-wide text-gray-400 sm:block">
-                Property Management System
-              </span>
-            </span>
-          </Link>
-
-          {/* Desktop links */}
-          <ul className="hidden items-center gap-8 lg:flex">
-            {NAV_LINKS.map((link) => (
-              <li key={link.href}>
-                <a
-                  href={link.href}
-                  className="rounded text-sm font-medium text-gray-300 transition-colors hover:text-[#00A8C6] focus-visible:ring-2 focus-visible:ring-[#00A8C6] focus-visible:outline-none"
-                >
-                  {link.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          {/* Desktop actions */}
-          <div className="hidden items-center gap-3 lg:flex">
-            <Link
-              href="/login"
-              className="rounded-xl px-4 py-2 text-sm font-semibold text-white transition-colors hover:text-[#00A8C6] focus-visible:ring-2 focus-visible:ring-[#00A8C6] focus-visible:outline-none"
-            >
-              Login
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-xl bg-[#00A8C6] px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all duration-300 hover:bg-[#E6F8FA] hover:text-[#005478] focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-            >
-              Create Account
-            </Link>
-          </div>
-
-          {/* Mobile toggle */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
-            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#00A8C6] focus-visible:outline-none lg:hidden"
-          >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
-        </nav>
-
-        {/* Mobile panel */}
-        <AnimatePresence initial={false}>
-          {menuOpen && (
-            <motion.div
-              id="mobile-menu"
-              key="mobile-menu"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="overflow-hidden border-t border-white/10 bg-[#0B1A26] lg:hidden"
-            >
-              <ul className="mx-auto flex w-full max-w-7xl flex-col px-4 py-3 sm:px-6">
-                {NAV_LINKS.map((link) => (
-                  <li key={link.href}>
-                    <a
-                      href={link.href}
-                      onClick={() => setMenuOpen(false)}
-                      className="block rounded-lg px-2 py-3 text-base font-medium text-gray-200 transition-colors hover:bg-white/5 hover:text-[#00A8C6]"
-                    >
-                      {link.label}
+              <ul className="hidden items-center gap-7 lg:flex">
+                {navigation.map((item) => (
+                  <li key={item.href}>
+                    <a className="rounded-sm text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href={item.href}>
+                      {item.label}
                     </a>
                   </li>
                 ))}
-                <li className="mt-3 flex flex-col gap-3 px-2 pb-3">
-                  <Link
-                    href="/login"
-                    onClick={() => setMenuOpen(false)}
-                    className="w-full rounded-xl border-2 border-white px-5 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-white hover:text-[#005478]"
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    href="/register"
-                    onClick={() => setMenuOpen(false)}
-                    className="w-full rounded-xl bg-[#00A8C6] px-5 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-[#E6F8FA] hover:text-[#005478]"
-                  >
-                    Create Account
-                  </Link>
-                </li>
               </ul>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* ============================ HERO ============================ */}
-        <section className="mx-auto max-w-3xl pt-12 pb-14 text-center sm:pt-16 md:pt-20 md:pb-20">
-          <motion.span
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="mb-5 inline-block rounded-full border border-[#00A8C6]/30 bg-[#00A8C6]/10 px-3.5 py-1.5 text-[11px] font-semibold tracking-wider text-[#00A8C6] uppercase sm:mb-6 sm:text-xs"
-          >
-            Property Management, Reimagined
-          </motion.span>
+              <div className="hidden items-center gap-2 lg:flex">
+                <Link href="/login" className={buttonStyles({ variant: 'ghost' })}>Login</Link>
+                <Link href="/register" className={buttonStyles({ variant: 'default' })}>Create Account</Link>
+              </div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.05 }}
-            className="text-balance text-3xl leading-[1.08] font-extrabold tracking-tight text-white sm:text-4xl md:text-5xl lg:text-6xl"
-          >
-            INTERPARK ENTERPRISES LIMITED
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.12 }}
-            className="mx-auto mt-6 max-w-2xl text-pretty text-base leading-relaxed text-gray-200 sm:text-lg md:text-xl"
-          >
-            Run your entire property portfolio from one dashboard — tenants, leases,
-            invoices, payments, arrears and reports. No spreadsheets. No guesswork.
-            No lost rent.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="mt-9 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-center sm:gap-4"
-          >
-            <Link
-              href="/login"
-              className="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#00A8C6] px-7 py-3.5 text-base font-semibold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#E6F8FA] hover:text-[#005478] hover:shadow-xl focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:w-auto"
-            >
-              Login to Dashboard
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex w-full items-center justify-center rounded-xl border-2 border-white bg-transparent px-7 py-3.5 text-base font-semibold text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-[#005478] hover:shadow-xl focus-visible:ring-2 focus-visible:ring-[#00A8C6] focus-visible:outline-none sm:w-auto"
-            >
-              Register Your Account
-            </Link>
-          </motion.div>
-
-          <motion.ul
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.4 }}
-            className="mt-9 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-sm text-gray-300"
-          >
-            <li className="inline-flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-[#00A8C6]" /> Secure access
-            </li>
-            <li className="inline-flex items-center gap-2">
-              <Clock className="h-4 w-4 shrink-0 text-[#00A8C6]" /> Real-time updates
-            </li>
-            <li className="inline-flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 shrink-0 text-[#00A8C6]" /> Built-in analytics
-            </li>
-          </motion.ul>
-        </section>
-
-        {/* =========================== STATS =========================== */}
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={viewportOnce}
-          variants={staggerParent}
-          className="mx-auto mb-16 grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 md:mb-20 lg:grid-cols-4"
-        >
-          {STATS.map((stat) => (
-            <StatCard key={stat.value} value={stat.value} label={stat.label} />
-          ))}
-        </motion.div>
-
-        {/* ========================== FEATURES ========================= */}
-        <section id="features" className="scroll-mt-24">
-          <SectionHeading
-            eyebrow="Capabilities"
-            title="Everything you need, in one place"
-            subtitle="From the first tenancy agreement to the final statement — the full property management lifecycle, handled."
-          />
-
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={viewportOnce}
-            variants={staggerParent}
-            className="mx-auto grid max-w-6xl grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6"
-          >
-            {FEATURES.map((feature) => (
-              <FeatureCard
-                key={feature.title}
-                icon={feature.icon}
-                title={feature.title}
-                description={feature.description}
-              />
-            ))}
-          </motion.div>
-        </section>
-
-        {/* ========================= LIFECYCLE ========================= */}
-        <section id="lifecycle" className="scroll-mt-24 pt-16 md:pt-24">
-          <SectionHeading
-            eyebrow="How it works"
-            title="One connected record, end to end"
-            subtitle="Every stage builds on the last, so the data you enter once keeps working for you all year."
-          />
-
-          <motion.ol
-            initial="hidden"
-            whileInView="visible"
-            viewport={viewportOnce}
-            variants={staggerParent}
-            className="mx-auto grid max-w-6xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            {LIFECYCLE.map((item) => (
-              <motion.li
-                key={item.step}
-                variants={fadeUp}
-                className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm"
+              <button
+                type="button"
+                aria-expanded={menuOpen}
+                aria-controls="homepage-mobile-navigation"
+                aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                className={buttonStyles({ variant: 'outline', size: 'icon', className: 'lg:hidden' })}
+                onClick={() => setMenuOpen((open) => !open)}
               >
-                <span className="text-xs font-bold tracking-widest text-[#00A8C6]">
-                  {item.step}
-                </span>
-                <h3 className="mt-2 text-base font-bold text-white">{item.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-gray-300">{item.text}</p>
-              </motion.li>
-            ))}
-          </motion.ol>
+                {menuOpen ? <X className="size-4" aria-hidden="true" /> : <Menu className="size-4" aria-hidden="true" />}
+              </button>
+            </nav>
+
+            {menuOpen && (
+              <div id="homepage-mobile-navigation" className="border-t border-border bg-card/96 px-4 py-4 shadow-md backdrop-blur-md lg:hidden">
+                <div className="mx-auto flex max-w-6xl flex-col gap-1">
+                  {navigation.map((item) => (
+                    <a key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className="rounded-md px-3 py-2.5 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {item.label}
+                    </a>
+                  ))}
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-4">
+                    <Link href="/login" className={buttonStyles({ variant: 'outline', className: 'w-full' })}>Login</Link>
+                    <Link href="/register" className={buttonStyles({ className: 'w-full' })}>Create Account</Link>
+                  </div>
+                </div>
+              </div>
+            )}
+          </header>
+
+          <div className={cn(sectionWidth, 'flex flex-1 flex-col justify-center py-12 sm:py-16 lg:py-20')}>
+            <section className="mx-auto max-w-3xl text-center" aria-labelledby="homepage-title">
+              <span className="inline-flex rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                Property management, connected
+              </span>
+              <h1 id="homepage-title" className="mt-5 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+                InterPark Enterprises Limited
+              </h1>
+              <p className="mx-auto mt-6 max-w-2xl text-pretty text-base leading-7 text-muted-foreground sm:text-lg">
+                Run your entire property portfolio from one dashboard — tenants, leases, invoices, payments, arrears and reports. No spreadsheets. No guesswork. No lost rent.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <Link href="/login" className={buttonStyles({ size: 'lg', className: 'group h-12 w-full px-7 text-base sm:w-auto' })}>
+                  Login to Dashboard
+                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+                <Link href="/register" className={buttonStyles({ variant: 'outline', size: 'lg', className: 'h-12 w-full bg-background/75 px-7 text-base backdrop-blur-sm sm:w-auto' })}>
+                  Create Account
+                </Link>
+              </div>
+              <ul className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground" aria-label="Platform qualities">
+                <li className="inline-flex items-center gap-2"><ShieldCheck className="size-4 text-primary" aria-hidden="true" />Secure access</li>
+                <li className="inline-flex items-center gap-2"><Clock3 className="size-4 text-primary" aria-hidden="true" />Real-time updates</li>
+                <li className="inline-flex items-center gap-2"><BarChart3 className="size-4 text-primary" aria-hidden="true" />Built-in analytics</li>
+              </ul>
+            </section>
+
+            <section className="mt-12 grid gap-3 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4" aria-label="Platform highlights">
+              {highlights.map(({ icon: Icon, value, description }) => (
+                <Card key={value} className="border-white/60 bg-card/84 shadow-md backdrop-blur-md dark:border-white/10 dark:bg-card/84">
+                  <CardHeader className="gap-3 pb-2">
+                    <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary"><Icon className="size-5" aria-hidden="true" /></div>
+                    <CardTitle>{value}</CardTitle>
+                  </CardHeader>
+                  <CardContent><p className="text-sm leading-5 text-muted-foreground">{description}</p></CardContent>
+                </Card>
+              ))}
+            </section>
+          </div>
+        </div>
+      </AuthBackground>
+
+      <main>
+        <section id="features" className="scroll-mt-20 py-18 sm:py-24">
+          <div className={sectionWidth}>
+            <SectionHeading eyebrow="Capabilities" title="Everything you need, in one place" description="From the first tenancy agreement to the final statement, the full property management lifecycle stays connected." />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {features.map(({ icon: Icon, title, description }) => (
+                <Card key={title} className="h-full transition-colors hover:border-primary/35">
+                  <CardHeader>
+                    <div className="mb-2 flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-6" aria-hidden="true" /></div>
+                    <CardTitle className="text-lg">{title}</CardTitle>
+                  </CardHeader>
+                  <CardContent><p className="text-sm leading-6 text-muted-foreground">{description}</p></CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
         </section>
 
-        {/* ============================ WHY ============================ */}
-        <section id="why" className="scroll-mt-24 pt-16 md:pt-24">
-          <motion.div
-            initial={{ opacity: 0, y: 28 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={viewportOnce}
-            transition={{ duration: 0.6 }}
-            className="mx-auto max-w-4xl rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm sm:p-8 md:p-10"
-          >
-            <h2 className="text-balance text-center text-2xl font-bold text-white sm:text-3xl">
-              Why property managers choose Interpark
-            </h2>
-            <ul className="mt-7 grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
-              {WHY_ITEMS.map((item) => (
-                <li key={item} className="flex items-start gap-3 text-gray-200">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#00A8C6]" />
-                  <span className="text-sm leading-relaxed md:text-base">{item}</span>
+        <section id="lifecycle" className="scroll-mt-20 border-y border-border bg-muted/35 py-18 sm:py-24">
+          <div className={sectionWidth}>
+            <SectionHeading eyebrow="How it works" title="One connected record, end to end" description="Every stage builds on the last, so the data you enter once keeps working throughout the tenancy." />
+            <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {lifecycle.map((item) => (
+                <li key={item.step} className="rounded-lg border border-border bg-card p-5 shadow-xs">
+                  <span className="text-xs font-bold tracking-[0.16em] text-primary">STEP {item.step}</span>
+                  <h3 className="mt-2 font-semibold text-foreground">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-5 text-muted-foreground">{item.description}</p>
                 </li>
               ))}
-            </ul>
-          </motion.div>
+            </ol>
+          </div>
         </section>
 
-        {/* ============================ CTA ============================ */}
-        <motion.section
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={viewportOnce}
-          transition={{ duration: 0.6 }}
-          className="pt-16 text-center md:pt-24"
-        >
-          <h2 className="text-balance text-2xl font-bold text-white sm:text-3xl">
-            Ready to take control of your portfolio?
-          </h2>
-          <p className="mx-auto mt-4 mb-8 max-w-xl text-pretty text-gray-300">
-            Sign in to your dashboard, or create an account to get started.
-          </p>
-          <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
-            <Link
-              href="/login"
-              className="inline-flex w-full items-center justify-center rounded-xl bg-[#00A8C6] px-7 py-3.5 text-base font-semibold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#E6F8FA] hover:text-[#005478] hover:shadow-xl focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:w-auto"
-            >
-              Login
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex w-full items-center justify-center rounded-xl border-2 border-white px-7 py-3.5 text-base font-semibold text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-[#005478] hover:shadow-xl focus-visible:ring-2 focus-visible:ring-[#00A8C6] focus-visible:outline-none sm:w-auto"
-            >
-              Create Account
-            </Link>
-          </div>
-        </motion.section>
-      </main>
-
-      {/* =========================== FOOTER =========================== */}
-      <footer className="relative z-10 mt-16 border-t border-white/10 bg-black/20 md:mt-24">
-        <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 md:py-12 lg:px-8">
-          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="sm:col-span-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#00A8C6]">
-                  <Building2 className="h-5 w-5 text-white" />
-                </span>
-                <span className="text-base font-extrabold tracking-wider text-white">
-                  INTERPARK
-                </span>
+        <section id="why" className="scroll-mt-20 py-18 sm:py-24">
+          <div className={sectionWidth}>
+            <div className="grid items-start gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Why InterPark</span>
+                <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">Built around the work property teams do every day</h2>
+                <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground">Keep operational records, collections and reporting aligned, with the right information available to the right people.</p>
               </div>
-              <p className="mt-4 max-w-md text-sm leading-relaxed text-gray-400">
-                A property management platform for landlords, managers and agents —
-                built to keep rent collection, tenant records and reporting in one
-                reliable place.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="text-sm font-semibold tracking-wide text-white uppercase">
-                Explore
-              </h3>
-              <ul className="mt-4 space-y-2.5">
-                {NAV_LINKS.map((link) => (
-                  <li key={link.href}>
-                    <a
-                      href={link.href}
-                      className="text-sm text-gray-400 transition-colors hover:text-[#00A8C6]"
-                    >
-                      {link.label}
-                    </a>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {benefits.map((benefit) => (
+                  <li key={benefit} className="flex gap-3 rounded-lg border border-border bg-card p-4 text-sm leading-6 text-foreground shadow-xs">
+                    <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
+                    <span>{benefit}</span>
                   </li>
                 ))}
               </ul>
             </div>
+          </div>
+        </section>
 
-            <div>
-              <h3 className="text-sm font-semibold tracking-wide text-white uppercase">
-                Get started
-              </h3>
-              <ul className="mt-4 space-y-2.5">
-                <li>
-                  <Link
-                    href="/login"
-                    className="text-sm text-gray-400 transition-colors hover:text-[#00A8C6]"
-                  >
-                    Login to Dashboard
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/register"
-                    className="text-sm text-gray-400 transition-colors hover:text-[#00A8C6]"
-                  >
-                    Create Account
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/"
-                    className="text-sm text-gray-400 transition-colors hover:text-[#00A8C6]"
-                  >
-                    Back to top
-                  </Link>
-                </li>
-              </ul>
+        <section className="border-y border-primary/15 bg-primary/8 py-16 sm:py-20" aria-labelledby="homepage-cta-title">
+          <div className={cn(sectionWidth, 'text-center')}>
+            <h2 id="homepage-cta-title" className="text-3xl font-bold tracking-tight text-foreground">Ready to take control of your portfolio?</h2>
+            <p className="mx-auto mt-4 max-w-xl text-muted-foreground">Sign in to your dashboard, or create an account to get started.</p>
+            <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link href="/login" className={buttonStyles({ size: 'lg', className: 'h-11 w-full px-7 sm:w-auto' })}>Login</Link>
+              <Link href="/register" className={buttonStyles({ variant: 'outline', size: 'lg', className: 'h-11 w-full bg-background px-7 sm:w-auto' })}>Create Account</Link>
             </div>
           </div>
+        </section>
+      </main>
 
-          <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 sm:flex-row">
-            <p className="text-xs text-gray-500">
-              {'© '}
-              {new Date().getFullYear()} Interpark Enterprises Limited. All rights reserved.
-            </p>
-            <p className="text-xs text-gray-500">Nairobi, Kenya</p>
+      <footer className="bg-card">
+        <div className={cn(sectionWidth, 'py-12')}>
+          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+            <div>
+              <Link href="/" aria-label="InterPark homepage" className="inline-block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <AuthLogo />
+              </Link>
+              <p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">A property management platform for landlords, managers and agents, keeping rent collection, tenant records and reporting in one reliable place.</p>
+            </div>
+            <FooterLinks title="Explore" links={navigation} />
+            <FooterLinks title="Get started" links={[{ label: 'Login to Dashboard', href: '/login' }, { label: 'Create Account', href: '/register' }, { label: 'Back to top', href: '#top' }]} />
+          </div>
+          <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+            <p>© {new Date().getFullYear()} InterPark Enterprises Limited. All rights reserved.</p>
+            <p>Nairobi, Kenya</p>
           </div>
         </div>
       </footer>
     </div>
-  );
+  )
 }
 
-/* ------------------------------------------------------------------ */
-/*  Reusable pieces                                                    */
-/* ------------------------------------------------------------------ */
-
-function SectionHeading({
-  eyebrow,
-  title,
-  subtitle,
-}: {
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-}) {
+function SectionHeading({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={viewportOnce}
-      transition={{ duration: 0.5 }}
-      className="mx-auto mb-10 max-w-2xl text-center md:mb-12"
-    >
-      <span className="text-[11px] font-bold tracking-widest text-[#00A8C6] uppercase sm:text-xs">
-        {eyebrow}
-      </span>
-      <h2 className="mt-2 text-balance text-2xl font-bold text-white sm:text-3xl">
-        {title}
-      </h2>
-      <p className="mt-3 text-pretty text-sm leading-relaxed text-gray-300 sm:text-base">
-        {subtitle}
-      </p>
-    </motion.div>
-  );
+    <div className="mx-auto mb-10 max-w-2xl text-center sm:mb-12">
+      <span className="text-xs font-bold uppercase tracking-[0.16em] text-primary">{eyebrow}</span>
+      <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{title}</h2>
+      <p className="mt-4 text-base leading-7 text-muted-foreground">{description}</p>
+    </div>
+  )
 }
 
-function StatCard({ value, label }: { value: string; label: string }) {
+function FooterLinks({ title, links }: { title: string; links: readonly { label: string; href: string }[] }) {
   return (
-    <motion.div
-      variants={fadeUp}
-      className="rounded-xl border border-white/10 bg-white/5 px-4 py-5 text-center backdrop-blur-sm"
-    >
-      <div className="text-xl font-extrabold text-[#00A8C6] sm:text-2xl md:text-3xl">
-        {value}
-      </div>
-      <div className="mt-1.5 text-xs leading-snug text-gray-300 sm:text-sm">
-        {label}
-      </div>
-    </motion.div>
-  );
-}
-
-function FeatureCard({
-  icon,
-  title,
-  description,
-}: {
-  icon: ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <motion.div
-      variants={fadeUp}
-      whileHover={{ y: -6 }}
-      transition={{ duration: 0.25 }}
-      className="flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-6 shadow-lg transition-shadow duration-300 hover:shadow-2xl"
-    >
-      <div className="mb-4 flex justify-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#E6F8FA]">
-          {icon}
-        </span>
-      </div>
-      <h3 className="text-center text-lg font-bold text-[#231F20]">{title}</h3>
-      <p className="mt-2 text-pretty text-center text-sm leading-relaxed text-gray-600">
-        {description}
-      </p>
-    </motion.div>
-  );
+    <nav aria-label={`${title} links`}>
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      <ul className="mt-4 space-y-2.5">
+        {links.map((link) => (
+          <li key={link.href}>
+            <Link href={link.href} className="rounded-sm text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{link.label}</Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
 }
