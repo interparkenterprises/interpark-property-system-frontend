@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider'
 import { useAuth } from '@/context/AuthContext'
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext'
+import { TenantFinancialNavigation } from '@/components/tenant/TenantFinancialNavigation'
 import { WhatsAppSendButton } from '@/components/tenant/WhatsAppSendButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,9 +33,8 @@ import { requireTenantDownloadPermission, tenantReportPermissions } from '@/lib/
 import { useTenantReportDownload } from '@/hooks/useTenantReportDownload'
 import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload'
 import { formatExactKes } from '@/lib/numberFormat'
+import { canViewTenantFinancialPage, type TenantFinancialPageKind } from '@/lib/tenantFinancialAccess'
 import { BillInvoice, DemandLetter, Invoice, PaymentReport, PermissionCode, Tenant } from '@/types'
-
-export type TenantFinancialPageKind = 'invoices' | 'payment-reports' | 'bill-invoices' | 'demand-letters' | 'overdue-invoices'
 
 type Row = Invoice | PaymentReport | BillInvoice | DemandLetter
 
@@ -77,13 +77,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const [payingBillInvoice, setPayingBillInvoice] = useState<BillInvoice | null>(null)
   const [billPaymentAmount, setBillPaymentAmount] = useState('')
 
-  const canView = isAdmin || isManager || ({
-    invoices: hasPermission(PermissionCode.VIEW_INVOICES) || hasPermission(PermissionCode.CREATE_INVOICES) || hasPermission(PermissionCode.DOWNLOAD_INVOICES),
-    'payment-reports': hasPermission(PermissionCode.VIEW_PAYMENT_REPORTS) || hasPermission(PermissionCode.RECORD_PAYMENTS),
-    'bill-invoices': hasPermission(PermissionCode.VIEW_BILL_INVOICES),
-    'demand-letters': hasPermission(PermissionCode.VIEW_DEMAND_LETTERS) || hasPermission(PermissionCode.SEND_DEMAND_LETTERS) || hasPermission(PermissionCode.AUTO_GENERATE_DEMAND_LETTER) || hasPermission(PermissionCode.DOWNLOAD_DEMAND_LETTER),
-    'overdue-invoices': hasPermission(PermissionCode.VIEW_OVERDUE_INVOICES),
-  } satisfies Record<TenantFinancialPageKind, boolean>)[kind]
+  const canView = canViewTenantFinancialPage(kind, { isAdmin, isManager, hasPermission })
 
   const report = kind === 'payment-reports' ? 'payment' : kind === 'bill-invoices' ? 'bill' : null
   const canDownloadReport = report !== null && canView && tenant?.id === tenantId &&
@@ -323,7 +317,9 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
             </Button>
           )}
           {kind === 'payment-reports' && tenant && rows.length > 0 && <WhatsAppSendButton tenantId={tenant.id} documentType="All Payment Reports" tenantPhone={tenant.contact} size="sm" showLabel />}
-          <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}><ArrowLeft className="size-4" />Tenant details</Button>
+          {kind === 'demand-letters'
+            ? <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}><ArrowLeft className="size-4" />Tenant details</Button>
+            : <TenantFinancialNavigation tenantId={tenantId} activePage={kind} />}
         </>}
       />
 

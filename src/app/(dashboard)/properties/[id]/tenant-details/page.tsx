@@ -19,6 +19,7 @@ import { formatDateToOrdinal } from '@/lib/dateUtils';
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider';
 import { useTenantReportDownload } from '@/hooks/useTenantReportDownload';
 import type { TenantReport } from '@/lib/tenantReportDownload';
+import { canViewTenantFinancialPage } from '@/lib/tenantFinancialAccess';
 import { PermissionCode } from '@/types';
 import { AttachmentSection } from '@/components/tenant/AttachmentSection';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
@@ -54,30 +55,7 @@ export default function TenantDetailPage() {
   // ==============================================
   // PAGE ACCESS PERMISSION CHECK
   // ==============================================
-  const tenantDetailsAccessPermissions = useMemo(() => [
-    PermissionCode.VIEW_TENANT_FINANCIALS,
-    PermissionCode.VIEW_INVOICES,
-    PermissionCode.VIEW_PAYMENT_REPORTS,
-    PermissionCode.VIEW_BILL_INVOICES,
-    PermissionCode.VIEW_DEMAND_LETTERS,
-    PermissionCode.VIEW_OVERDUE_INVOICES,
-    PermissionCode.RECORD_PAYMENTS,
-    PermissionCode.CREATE_INVOICES,
-    PermissionCode.CREATE_BILL_INVOICE,
-    PermissionCode.DOWNLOAD_INVOICES,
-    PermissionCode.CREATE_DEMAND_LETTER,
-    PermissionCode.SEND_DEMAND_LETTERS,
-    PermissionCode.AUTO_GENERATE_DEMAND_LETTER,
-    PermissionCode.DOWNLOAD_DEMAND_LETTER,
-    PermissionCode.DOWNLOAD_PAYMENT_REPORT,
-    PermissionCode.DOWNLOAD_BILL_REPORT,
-    ...(releaseFeatures.comprehensiveTenantReport ? [PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT] : []),
-  ], []);
-
-  const canAccessTenantDetailsPage = useMemo(() => {
-    if (isAdmin || isManager) return true;
-    return tenantDetailsAccessPermissions.some(permission => hasPermission(permission));
-  }, [isAdmin, isManager, hasPermission, tenantDetailsAccessPermissions]);
+  const canAccessTenantDetailsPage = canViewTenantFinancialPage('details', { isAdmin, isManager, hasPermission });
 
   // Redirect if user doesn't have permission
   useEffect(() => {

@@ -11,6 +11,7 @@ import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload';
 import { tenantReportPermissions } from '@/lib/tenantReportDownload';
 import { useTenantReportDownload } from '@/hooks/useTenantReportDownload';
 import { Button } from '@/components/ui/button';
+import { TenantFinancialNavigation } from '@/components/tenant/TenantFinancialNavigation';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
 import {
   Dialog,
@@ -896,7 +897,7 @@ export default function TenantBillsPage() {
             {canCreateBill && (
               <Button onClick={() => { resetBillForm(); setShowCreateDialog(true); if (canViewBills || canRecordMeterReadings) fetchLastBillInfo(billForm.type) }}>Create bill</Button>
             )}
-            <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}>Tenant details</Button>
+            <TenantFinancialNavigation tenantId={tenantId} activePage="bills" />
           </>
         }
       />
