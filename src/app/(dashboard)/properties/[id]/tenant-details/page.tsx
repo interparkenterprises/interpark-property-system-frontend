@@ -28,7 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatExactKes } from '@/lib/numberFormat';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
 import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
 import { getTenantRentSchedule } from '@/lib/tenantRentSchedule';
@@ -36,11 +36,15 @@ import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildBillingPeriods, defaultPaymentPeriod, normalizePaymentPeriod } from '@/lib/paymentPeriods';
 
-const reportOptions: { id: TenantReport; label: string }[] = [
-  { id: 'payment', label: 'Tenant Payment Report' },
-  { id: 'bill', label: 'Tenant Bill Payment Report' },
-  { id: 'comprehensive', label: 'Comprehensive Tenant Payment Report' },
+const reportOptions: { id: TenantReport; label: string; description: string }[] = [
+  { id: 'payment', label: 'Tenant Payment Report', description: 'Full rent payment history' },
+  { id: 'bill', label: 'Tenant Bill Payment Report', description: 'Utility bills and payment history' },
+  { id: 'comprehensive', label: 'Comprehensive Tenant Payment Report', description: 'Combined rent and utility financial history' },
 ];
+
+const financialRowClass = 'group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-md last:rounded-b-md enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50';
+const financialRowIconClass = 'flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground';
+const financialRowChevronClass = 'size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground';
 
 export default function TenantDetailPage() {
   const params = useParams();
@@ -1001,15 +1005,15 @@ export default function TenantDetailPage() {
                 type="button"
                 key={record.id}
                 onClick={record.onClick}
-                className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-md last:rounded-b-md hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={financialRowClass}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground" aria-hidden="true">{record.icon}</span>
+                <span className={financialRowIconClass} aria-hidden="true">{record.icon}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-foreground">{record.label}</span>
                   {record.description && <span className="mt-0.5 block text-xs text-muted-foreground">{record.description}</span>}
                 </span>
                 {record.badge !== undefined && <Badge variant="neutral">{record.badge}</Badge>}
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />
+                <ChevronRight className={financialRowChevronClass} aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -1017,35 +1021,50 @@ export default function TenantDetailPage() {
       </Card>
 
       {(canExportReports || paymentHistoryAction) && (
-        <Card id="report-generation">
+        <Card id="report-generation" className="min-w-0 self-start">
           <CardHeader>
             <CardTitle>Report generation</CardTitle>
-            {canExportReports && <CardDescription>Download each report as a PDF. The Tenant Payment Report covers the tenant’s full payment history across all table filters.</CardDescription>}
+            <CardDescription>Download consolidated financial reports as PDF documents.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 pt-0">
             {canExportReports && (
-              <div className="grid gap-2 sm:flex sm:flex-wrap">
-                {availableReports.map(({ id, label }) => (
-                  <Button
-                    key={id}
-                    type="button"
-                    className="h-auto min-h-9 min-w-0 whitespace-normal text-center"
-                    disabled={downloadingReport !== null}
-                    loading={downloadingReport === id}
-                    onClick={() => void downloadReport(id)}
-                  >
-                    {label}
-                  </Button>
-                ))}
+              <div className="divide-y divide-border rounded-md border border-border">
+                {availableReports.map(({ id, label, description }) => {
+                  const isDownloading = downloadingReport === id;
+                  const descriptionId = `tenant-report-${id}-description`;
+
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={financialRowClass}
+                      aria-label={label}
+                      aria-describedby={descriptionId}
+                      aria-busy={isDownloading || undefined}
+                      disabled={downloadingReport !== null}
+                      onClick={() => void downloadReport(id)}
+                    >
+                      <span className={financialRowIconClass} aria-hidden="true"><FileText className="size-4" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-foreground">{label}</span>
+                        <span id={descriptionId} className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+                      </span>
+                      {isDownloading
+                        ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+                        : <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
               </div>
             )}
             {paymentHistoryAction && (
-              <div className={canExportReports ? 'border-t border-border pt-4' : undefined}>
-                <Button type="button" variant="outline" onClick={paymentHistoryAction.onClick}>
-                  {paymentHistoryAction.icon}
-                  View payment history
+              <div className="rounded-md border border-border">
+                <button type="button" className={financialRowClass} onClick={paymentHistoryAction.onClick}>
+                  <span className={financialRowIconClass} aria-hidden="true">{paymentHistoryAction.icon}</span>
+                  <span className="min-w-0 flex-1 text-sm font-medium text-foreground">View payment history</span>
                   <Badge variant="neutral">{paymentHistoryAction.badge}</Badge>
-                </Button>
+                  <ChevronRight className={financialRowChevronClass} aria-hidden="true" />
+                </button>
               </div>
             )}
           </CardContent>
