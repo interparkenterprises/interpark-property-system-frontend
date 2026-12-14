@@ -305,6 +305,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
+        className={kind === 'demand-letters' ? undefined : 'sm:flex-col xl:flex-row'}
         title={`${tenant?.fullName ?? 'Tenant'} · ${meta.title}`}
         description={meta.description}
         leading={<div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><ReceiptText className="size-5" /></div>}

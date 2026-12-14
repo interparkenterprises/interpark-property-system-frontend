@@ -880,6 +880,7 @@ export default function TenantBillsPage() {
       className="space-y-8 p-6 md:p-8"
     >
       <PageHeader
+        className="sm:flex-col xl:flex-row"
         title={`${tenant.fullName} · Bills`}
         description="Water, electricity and other tenant charges."
         leading={<div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">{getBillTypeIcon('WATER')}</div>}
