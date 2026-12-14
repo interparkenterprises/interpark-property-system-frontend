@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider'
 import { useAuth } from '@/context/AuthContext'
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext'
+import { TenantFinancialNavigation } from '@/components/tenant/TenantFinancialNavigation'
 import { WhatsAppSendButton } from '@/components/tenant/WhatsAppSendButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,18 +29,18 @@ import { downloadBlob as saveBlob } from '@/lib/documentDownload'
 import { createPaymentReceiptPdf, paymentReceiptData } from '@/lib/financialPdf'
 import { financialFilename, invoiceFilename, receiptFilename } from '@/lib/financialFilename'
 import { isReceiptSnapshotUnavailable, readPreparedPaymentReceipt } from '@/lib/preparedPaymentReceipt'
-import { requireTenantDownloadPermission } from '@/lib/tenantReportDownload'
+import { requireTenantDownloadPermission, tenantReportPermissions } from '@/lib/tenantReportDownload'
+import { useTenantReportDownload } from '@/hooks/useTenantReportDownload'
 import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload'
 import { formatExactKes } from '@/lib/numberFormat'
+import { canViewTenantFinancialPage, type TenantFinancialPageKind } from '@/lib/tenantFinancialAccess'
 import { BillInvoice, DemandLetter, Invoice, PaymentReport, PermissionCode, Tenant } from '@/types'
-
-export type TenantFinancialPageKind = 'invoices' | 'payment-reports' | 'bill-invoices' | 'demand-letters' | 'overdue-invoices'
 
 type Row = Invoice | PaymentReport | BillInvoice | DemandLetter
 
 const pageMeta: Record<TenantFinancialPageKind, { title: string; description: string; empty: string }> = {
   invoices: { title: 'Invoices', description: 'Rent invoices, balances and payment status for this tenant.', empty: 'No invoices found' },
-  'payment-reports': { title: 'Payment reports', description: 'Recorded rent payments and the balances they produced. Use Report Generation on Tenant Details for the consolidated payment history.', empty: 'No payment reports found' },
+  'payment-reports': { title: 'Payment reports', description: 'Recorded rent payments and the balances they produced. The report covers the tenant’s full payment history.', empty: 'No payment reports found' },
   'bill-invoices': { title: 'Bill invoices', description: 'Utility and service bill invoices issued to this tenant.', empty: 'No bill invoices found' },
   'demand-letters': { title: 'Demand letters', description: 'Demand notices generated for outstanding tenant balances.', empty: 'No demand letters found' },
   'overdue-invoices': { title: 'Overdue invoices', description: 'Invoices with an outstanding balance beyond their due date.', empty: 'No overdue invoices found' },
@@ -63,6 +64,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const { permissions, isAdmin, isManager, hasPermission } = useGlobalPermissions()
   const { refreshAccess } = useAuth()
   const [tenant, setTenant] = useState<Tenant | null>(null)
+  const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id)
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -75,13 +77,11 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const [payingBillInvoice, setPayingBillInvoice] = useState<BillInvoice | null>(null)
   const [billPaymentAmount, setBillPaymentAmount] = useState('')
 
-  const canView = isAdmin || isManager || ({
-    invoices: hasPermission(PermissionCode.VIEW_INVOICES) || hasPermission(PermissionCode.CREATE_INVOICES) || hasPermission(PermissionCode.DOWNLOAD_INVOICES),
-    'payment-reports': hasPermission(PermissionCode.VIEW_PAYMENT_REPORTS) || hasPermission(PermissionCode.RECORD_PAYMENTS),
-    'bill-invoices': hasPermission(PermissionCode.VIEW_BILL_INVOICES),
-    'demand-letters': hasPermission(PermissionCode.VIEW_DEMAND_LETTERS) || hasPermission(PermissionCode.SEND_DEMAND_LETTERS) || hasPermission(PermissionCode.AUTO_GENERATE_DEMAND_LETTER) || hasPermission(PermissionCode.DOWNLOAD_DEMAND_LETTER),
-    'overdue-invoices': hasPermission(PermissionCode.VIEW_OVERDUE_INVOICES),
-  } satisfies Record<TenantFinancialPageKind, boolean>)[kind]
+  const canView = canViewTenantFinancialPage(kind, { isAdmin, isManager, hasPermission })
+
+  const report = kind === 'payment-reports' ? 'payment' : kind === 'bill-invoices' ? 'bill' : null
+  const canDownloadReport = report !== null && canView && tenant?.id === tenantId &&
+    (isAdmin || isManager || hasPermission(tenantReportPermissions[report]))
 
   const canDelete = isAdmin || isManager || (kind === 'invoices'
     ? hasPermission(PermissionCode.DELETE_INVOICES)
@@ -305,13 +305,22 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
+        className={kind === 'demand-letters' ? undefined : 'sm:flex-col xl:flex-row'}
         title={`${tenant?.fullName ?? 'Tenant'} · ${meta.title}`}
         description={meta.description}
         leading={<div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><ReceiptText className="size-5" /></div>}
         actions={<>
           <Button variant="outline" disabled={loading} onClick={() => void load()}><RefreshCw className="size-4" />Refresh</Button>
+          {canDownloadReport && report && (
+            <Button type="button" variant="outline" loading={downloadingReport === report} onClick={() => void downloadReport(report)}>
+              {downloadingReport !== report && <Download className="size-4" aria-hidden="true" />}
+              Download Report
+            </Button>
+          )}
           {kind === 'payment-reports' && tenant && rows.length > 0 && <WhatsAppSendButton tenantId={tenant.id} documentType="All Payment Reports" tenantPhone={tenant.contact} size="sm" showLabel />}
-          <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}><ArrowLeft className="size-4" />Tenant details</Button>
+          {kind === 'demand-letters'
+            ? <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}><ArrowLeft className="size-4" />Tenant details</Button>
+            : <TenantFinancialNavigation tenantId={tenantId} activePage={kind} />}
         </>}
       />
 

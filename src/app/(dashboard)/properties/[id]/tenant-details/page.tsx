@@ -8,8 +8,6 @@ import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
 import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, CreatePaymentReportRequest, TenantLeftReason } from '@/types';
 import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI } from '@/lib/api';
-import { createComprehensiveTenantReportPdf, createTenantBillPaymentReportPdf, createTenantPaymentReportPdf, tenantBillReportData, tenantPaymentReportData } from '@/lib/financialPdf';
-import { financialFilename, tenantReportFilename } from '@/lib/financialFilename';
 import { Button } from '@/components/ui/button';
 import { Dialog,  DialogContent,  DialogDescription,  DialogFooter,  DialogHeader,  DialogTitle,} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -19,8 +17,9 @@ import { Switch } from '@/components/ui/Switch';
 import { toast } from 'sonner';
 import { formatDateToOrdinal } from '@/lib/dateUtils';
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider';
-import { useAuth } from '@/context/AuthContext';
-import { loadTenantReportRecords, requireTenantDownloadPermission, tenantReportPermissions, type TenantReport } from '@/lib/tenantReportDownload';
+import { useTenantReportDownload } from '@/hooks/useTenantReportDownload';
+import type { TenantReport } from '@/lib/tenantReportDownload';
+import { canViewTenantFinancialPage } from '@/lib/tenantFinancialAccess';
 import { PermissionCode } from '@/types';
 import { AttachmentSection } from '@/components/tenant/AttachmentSection';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
@@ -29,18 +28,28 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatExactKes } from '@/lib/numberFormat';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
+import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
+import { TenantPaymentOverview } from '@/components/tenant/TenantPaymentOverview';
+import { getTenantRentSchedule } from '@/lib/tenantRentSchedule';
 import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildBillingPeriods, defaultPaymentPeriod, normalizePaymentPeriod } from '@/lib/paymentPeriods';
-import JSZip from 'jszip';
-import { downloadBlob as saveBlob } from '@/lib/documentDownload';
+
+const reportOptions: { id: TenantReport; label: string; description: string }[] = [
+  { id: 'payment', label: 'Tenant Payment Report', description: 'Full rent payment history' },
+  { id: 'bill', label: 'Tenant Bill Payment Report', description: 'Utility bills and payment history' },
+  { id: 'comprehensive', label: 'Comprehensive Tenant Payment Report', description: 'Combined rent and utility financial history' },
+];
+
+const financialRowClass = 'group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-md last:rounded-b-md enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50';
+const financialRowIconClass = 'flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground';
+const financialRowChevronClass = 'size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground';
 
 export default function TenantDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { refreshAccess } = useAuth();
   
   // Permission hooks - using the centralized permission system
   const { 
@@ -53,30 +62,7 @@ export default function TenantDetailPage() {
   // ==============================================
   // PAGE ACCESS PERMISSION CHECK
   // ==============================================
-  const tenantDetailsAccessPermissions = useMemo(() => [
-    PermissionCode.VIEW_TENANT_FINANCIALS,
-    PermissionCode.VIEW_INVOICES,
-    PermissionCode.VIEW_PAYMENT_REPORTS,
-    PermissionCode.VIEW_BILL_INVOICES,
-    PermissionCode.VIEW_DEMAND_LETTERS,
-    PermissionCode.VIEW_OVERDUE_INVOICES,
-    PermissionCode.RECORD_PAYMENTS,
-    PermissionCode.CREATE_INVOICES,
-    PermissionCode.CREATE_BILL_INVOICE,
-    PermissionCode.DOWNLOAD_INVOICES,
-    PermissionCode.CREATE_DEMAND_LETTER,
-    PermissionCode.SEND_DEMAND_LETTERS,
-    PermissionCode.AUTO_GENERATE_DEMAND_LETTER,
-    PermissionCode.DOWNLOAD_DEMAND_LETTER,
-    PermissionCode.DOWNLOAD_PAYMENT_REPORT,
-    PermissionCode.DOWNLOAD_BILL_REPORT,
-    ...(releaseFeatures.comprehensiveTenantReport ? [PermissionCode.DOWNLOAD_COMPREHENSIVE_REPORT] : []),
-  ], []);
-
-  const canAccessTenantDetailsPage = useMemo(() => {
-    if (isAdmin || isManager) return true;
-    return tenantDetailsAccessPermissions.some(permission => hasPermission(permission));
-  }, [isAdmin, isManager, hasPermission, tenantDetailsAccessPermissions]);
+  const canAccessTenantDetailsPage = canViewTenantFinancialPage('details', { isAdmin, isManager, hasPermission });
 
   // Redirect if user doesn't have permission
   useEffect(() => {
@@ -139,8 +125,6 @@ export default function TenantDetailPage() {
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const [showCreatePaymentDialog, setShowCreatePaymentDialog] = useState(false);
   const [showDemandLetterDialog, setShowDemandLetterDialog] = useState(false);
-  const [selectedReports, setSelectedReports] = useState<TenantReport[]>([]);
-  const [downloadingReports, setDownloadingReports] = useState(false);
   const [showDeleteTenantDialog, setShowDeleteTenantDialog] = useState(false);
   const [deletingTenant, setDeletingTenant] = useState(false);
   const [leftReason, setLeftReason] = useState('');
@@ -182,6 +166,7 @@ export default function TenantDetailPage() {
   });
 
   const tenantId = params.id as string;
+  const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id);
   const billingPeriods = useMemo(() => {
     if (!tenant?.rentStart) return [];
     const start = new Date(`${tenant.rentStart.slice(0, 10)}T00:00:00`);
@@ -586,7 +571,7 @@ export default function TenantDetailPage() {
       void fetchPaymentReports();
       void fetchInvoices();
       void fetchOutstandingInvoices();
-      void fetchTenant();
+      await fetchTenant();
       
     } catch (error) {
       console.error('Error creating payment report:', error);
@@ -673,58 +658,6 @@ export default function TenantDetailPage() {
       setGeneratingDemandLetter(false);
     }
   };
-
-  const handleReportDownload = async (requestedReports: TenantReport[], format: 'zip' | 'pdf') => {
-    const selection = requestedReports.filter(report => report !== 'comprehensive' || releaseFeatures.comprehensiveTenantReport)
-    if (tenant?.id !== tenantId || !selection.length || downloadingReports) return
-    setDownloadingReports(true)
-    try {
-      const user = await refreshAccess()
-      for (const report of selection) requireTenantDownloadPermission(user, tenantReportPermissions[report])
-      const reportTenant = await tenantsAPI.getById(tenantId)
-      if (reportTenant?.id !== tenantId) throw new Error('The server could not verify the selected tenant.')
-      const propertyId = reportTenant.unit?.propertyId ?? reportTenant.unit?.property?.id
-      const records = await loadTenantReportRecords(tenantId, selection, propertyId)
-      const reports = {
-        payment: {
-          name: 'TenantPaymentReport',
-          render: () => {
-            const prepared = records.paymentReport
-            if (!prepared || prepared.property.id !== propertyId) {
-              throw new Error('The server could not verify the property for this payment report.')
-            }
-            return createTenantPaymentReportPdf(tenantPaymentReportData(prepared))
-          },
-        },
-        bill: { name: 'TenantBillPaymentReport', render: () => createTenantBillPaymentReportPdf(tenantBillReportData(reportTenant, records.bills)) },
-        comprehensive: {
-          name: 'ComprehensiveTenantPaymentReport',
-          render: () => {
-            if (!records.comprehensiveReport) throw new Error('The prepared comprehensive report is unavailable.')
-            return createComprehensiveTenantReportPdf(records.comprehensiveReport)
-          },
-        },
-      }
-      const documents = await Promise.all(selection.map(async (id) => ({
-        name: tenantReportFilename(reportTenant, reports[id].name),
-        blob: await reports[id].render(),
-      })))
-      if (format === 'pdf') {
-        const [document] = documents
-        saveBlob(document.blob, document.name)
-        toast.success('Comprehensive report downloaded.')
-      } else {
-        const zip = new JSZip()
-        documents.forEach(({ name, blob }) => zip.file(name, blob))
-        saveBlob(await zip.generateAsync({ type: 'blob' }), financialFilename({ property: reportTenant.unit?.property?.name, tenant: reportTenant.fullName, documentType: 'TenantFinancialReports', period: 'FullHistory', extension: 'zip' }))
-        toast.success(`${documents.length} report(s) downloaded in one ZIP.`)
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The selected reports could not be downloaded.')
-    } finally {
-      setDownloadingReports(false)
-    }
-  }
 
   const handleDeleteTenant = async () => {
     if (!tenant) return
@@ -828,6 +761,8 @@ export default function TenantDetailPage() {
   }
 
   const { totalDue } = calculatePaymentAmounts();
+  const rentSchedule = getTenantRentSchedule(tenant);
+  const regularPaymentAmount = tenant.rentInfo?.paymentAmount ?? totalDue;
   const partialPaymentsCount = paymentReports.filter(p => p.status === 'PARTIAL' && p.arrears > 0).length;
 
   // ==============================================
@@ -859,11 +794,12 @@ export default function TenantDetailPage() {
       onClick: () => {
         const todayKey = new Date().toISOString().slice(0, 10);
         const currentBillingPeriod = billingPeriods.find((period) => period.startDate <= todayKey && period.endDate >= todayKey)?.startDate ?? billingPeriods[0]?.startDate ?? '';
-        if (tenant.paymentSummary?.nextPayment?.dueDate) {
+        const nextDueDate = tenant.paymentSummary?.nextPayment?.dueDate;
+        if (nextDueDate) {
           setInvoiceForm(previous => ({
             ...previous,
             billingStartDate: currentBillingPeriod,
-            dueDate: new Date(tenant.paymentSummary!.nextPayment.dueDate).toISOString().split('T')[0],
+            dueDate: new Date(nextDueDate).toISOString().split('T')[0],
           }));
         } else {
           setInvoiceForm(previous => ({ ...previous, billingStartDate: currentBillingPeriod }));
@@ -1020,9 +956,9 @@ export default function TenantDetailPage() {
   const quickActionIds = new Set(['generate-invoice', 'record-payment', 'demand-letter']);
   const financialRecords = visibleButtons.filter(button => financialRecordIds.has(button.id));
   const paymentHistoryAction = visibleButtons.find(button => button.id === 'payment-reports');
-  const canExportReports = canDownloadPaymentReports || canDownloadBillInvoices || canViewComprehensiveReport;
   const reportAllowed = { payment: canDownloadPaymentReports, bill: canDownloadBillInvoices, comprehensive: canViewComprehensiveReport };
-  const allowedSelection = selectedReports.filter(report => reportAllowed[report]);
+  const availableReports = reportOptions.filter(({ id }) => reportAllowed[id]);
+  const canExportReports = availableReports.length > 0;
   const quickActions = visibleButtons.filter(button => quickActionIds.has(button.id));
 
   return (
@@ -1042,21 +978,6 @@ export default function TenantDetailPage() {
         }
         actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => router.push(tenantWorkspaceHref)}>Back to tenants</Button>{canDeleteTenant && <Button variant="destructive" onClick={() => setShowDeleteTenantDialog(true)}>Delete tenant</Button>}</div>}
       />
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Monthly rent</CardDescription><CardTitle className="text-xl" title={formatExactKes(tenant.rent ?? 0)}>{formatExactKes(tenant.rent ?? 0)}</CardTitle></CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Payment amount</CardDescription><CardTitle className="text-xl" title={formatExactKes(tenant.rentInfo?.paymentAmount ?? totalDue)}>{formatExactKes(tenant.rentInfo?.paymentAmount ?? totalDue)}</CardTitle></CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Security deposit</CardDescription><CardTitle className="text-xl" title={formatExactKes(tenant.deposit ?? 0)}>{formatExactKes(tenant.deposit ?? 0)}</CardTitle></CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Payment policy</CardDescription><CardTitle className="text-xl"><Badge variant="info">{tenant.paymentPolicy}</Badge></CardTitle></CardHeader>
-        </Card>
-      </div>
 
       {quickActions.length > 0 && (
         <Card>
@@ -1085,15 +1006,15 @@ export default function TenantDetailPage() {
                 type="button"
                 key={record.id}
                 onClick={record.onClick}
-                className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-md last:rounded-b-md hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={financialRowClass}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground" aria-hidden="true">{record.icon}</span>
+                <span className={financialRowIconClass} aria-hidden="true">{record.icon}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-foreground">{record.label}</span>
                   {record.description && <span className="mt-0.5 block text-xs text-muted-foreground">{record.description}</span>}
                 </span>
                 {record.badge !== undefined && <Badge variant="neutral">{record.badge}</Badge>}
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />
+                <ChevronRight className={financialRowChevronClass} aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -1101,30 +1022,50 @@ export default function TenantDetailPage() {
       </Card>
 
       {(canExportReports || paymentHistoryAction) && (
-        <Card id="report-generation">
+        <Card id="report-generation" className="min-w-0 self-start">
           <CardHeader>
             <CardTitle>Report generation</CardTitle>
-            {canExportReports && <CardDescription>Download selected reports in one ZIP. The consolidated payment report covers the tenant’s full payment history across all table filters.</CardDescription>}
+            <CardDescription>Download consolidated financial reports as PDF documents.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {canExportReports && <>
-              <div className="space-y-2">
-                {canDownloadPaymentReports && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('payment')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'payment'] : current.filter((id) => id !== 'payment'))} />Consolidated payment report (full history)</label>}
-                {canDownloadBillInvoices && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('bill')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'bill'] : current.filter((id) => id !== 'bill'))} />Bill payment report</label>}
-                {canViewComprehensiveReport && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedReports.includes('comprehensive')} onChange={(event) => setSelectedReports((current) => event.target.checked ? [...current, 'comprehensive'] : current.filter((id) => id !== 'comprehensive'))} />Comprehensive report</label>}
+          <CardContent className="space-y-3 pt-0">
+            {canExportReports && (
+              <div className="divide-y divide-border rounded-md border border-border">
+                {availableReports.map(({ id, label, description }) => {
+                  const isDownloading = downloadingReport === id;
+                  const descriptionId = `tenant-report-${id}-description`;
+
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={financialRowClass}
+                      aria-label={label}
+                      aria-describedby={descriptionId}
+                      aria-busy={isDownloading || undefined}
+                      disabled={downloadingReport !== null}
+                      onClick={() => void downloadReport(id)}
+                    >
+                      <span className={financialRowIconClass} aria-hidden="true"><FileText className="size-4" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-foreground">{label}</span>
+                        <span id={descriptionId} className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+                      </span>
+                      {isDownloading
+                        ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+                        : <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button className="w-full sm:w-auto" disabled={!allowedSelection.length || downloadingReports} loading={downloadingReports} onClick={() => void handleReportDownload(allowedSelection, 'zip')}>Download selected reports</Button>
-                {canViewComprehensiveReport && <Button variant="outline" disabled={downloadingReports} onClick={() => void handleReportDownload(['comprehensive'], 'pdf')}>Download comprehensive PDF</Button>}
-              </div>
-            </>}
+            )}
             {paymentHistoryAction && (
-              <div className={canExportReports ? 'border-t border-border pt-4' : undefined}>
-                <Button type="button" variant="outline" onClick={paymentHistoryAction.onClick}>
-                  {paymentHistoryAction.icon}
-                  View payment history
+              <div className="rounded-md border border-border">
+                <button type="button" className={financialRowClass} onClick={paymentHistoryAction.onClick}>
+                  <span className={financialRowIconClass} aria-hidden="true">{paymentHistoryAction.icon}</span>
+                  <span className="min-w-0 flex-1 text-sm font-medium text-foreground">View payment history</span>
                   <Badge variant="neutral">{paymentHistoryAction.badge}</Badge>
-                </Button>
+                  <ChevronRight className={financialRowChevronClass} aria-hidden="true" />
+                </button>
               </div>
             )}
           </CardContent>
@@ -1132,80 +1073,58 @@ export default function TenantDetailPage() {
       )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Personal information</CardTitle><CardDescription>Contact and account identifiers.</CardDescription></CardHeader>
-          <CardContent>
-            <DetailList>
-              <DetailItem label="Full name">{tenant.fullName}</DetailItem>
-              <DetailItem label="Contact">{tenant.contact || '—'}</DetailItem>
-              <DetailItem label="Email">{tenant.email || '—'}</DetailItem>
-              <DetailItem label="KRA PIN">{tenant.KRAPin || '—'}</DetailItem>
-              <DetailItem label="P.O. Box">{tenant.POBox || '—'}</DetailItem>
-              <DetailItem label="Status"><Badge variant={tenant.status === 'ACTIVE' ? 'success' : 'neutral'}>{tenant.status}</Badge></DetailItem>
-            </DetailList>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Lease information</CardTitle><CardDescription>Lease dates, escalation and billing terms.</CardDescription></CardHeader>
-          <CardContent>
-            <DetailList>
-              <DetailItem label="Lease term">{tenant.leaseTerm || '—'}</DetailItem>
-              <DetailItem label="Term start">{tenant.termStart ? new Date(tenant.termStart).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Rent start">{tenant.rentStart ? new Date(tenant.rentStart).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Escalation">{tenant.escalationRate ? `${tenant.escalationRate}% ${tenant.escalationFrequency ? `· ${tenant.escalationFrequency.replace('_', ' ').toLowerCase()}` : ''}` : 'None'}</DetailItem>
-              <DetailItem label="Service charge">
-                {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
-                {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
-                {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
-                {!tenant.serviceCharge && '—'}
-              </DetailItem>
-              <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
-            </DetailList>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Current period and next expected payment.</CardDescription></CardHeader>
-          <CardContent>
-            <DetailList>
-              <DetailItem label="Status"><Badge variant={tenant.paymentSummary?.status === 'UP_TO_DATE' ? 'success' : tenant.paymentSummary?.status === 'OVERDUE' ? 'destructive' : 'warning'}>{tenant.paymentSummary?.status?.replaceAll('_', ' ') ?? 'Unavailable'}</Badge></DetailItem>
-              <DetailItem label="Next due">{tenant.paymentSummary?.nextPayment?.dueDate ? new Date(tenant.paymentSummary.nextPayment.dueDate).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Next amount">{formatExactKes(tenant.paymentSummary?.nextPayment?.amount ?? totalDue)}</DetailItem>
-              <DetailItem label="Outstanding">{formatExactKes(tenant.paymentSummary?.paymentHistory?.outstandingBalance ?? 0)}</DetailItem>
-              <DetailItem label="Current period">{tenant.paymentSummary?.currentPeriod ? `${new Date(tenant.paymentSummary.currentPeriod.periodStart).toLocaleDateString()} – ${new Date(tenant.paymentSummary.currentPeriod.periodEnd).toLocaleDateString()}` : '—'}</DetailItem>
-            </DetailList>
-          </CardContent>
-        </Card>
-
-        {tenant.unit && (
+      <div className="space-y-6">
+        <div className={tenant.unit ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>
           <Card>
-            <CardHeader><CardTitle>Unit information</CardTitle><CardDescription>The unit assigned to this tenant.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Personal information</CardTitle><CardDescription>Contact and account identifiers.</CardDescription></CardHeader>
             <CardContent>
               <DetailList>
-                <DetailItem label="Unit number">
-                  {tenant.unit.id ? (
-                    <Link
-                      href={`/properties/${tenant.unit.id}/unit-details`}
-                      className="inline-block max-w-full truncate underline-offset-4 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {tenant.unit.unitNo || tenant.unit.type || 'Unit'}
-                    </Link>
-                  ) : tenant.unit.unitNo || tenant.unit.type || '—'}
-                </DetailItem>
-                <DetailItem label="Unit type">{tenant.unit.unitType || '—'}</DetailItem>
-                <DetailItem label="Floor">{tenant.unit.floor || '—'}</DetailItem>
-                <DetailItem label="Size">{tenant.unit.sizeSqFt ? `${tenant.unit.sizeSqFt.toLocaleString()} sq ft` : '—'}</DetailItem>
-                <DetailItem label="Bedrooms">{tenant.unit.bedrooms ?? '—'}</DetailItem>
-                <DetailItem label="Bathrooms">{tenant.unit.bathrooms ?? '—'}</DetailItem>
+                <DetailItem label="Full name">{tenant.fullName}</DetailItem>
+                <DetailItem label="Contact">{tenant.contact || '—'}</DetailItem>
+                <DetailItem label="Email">{tenant.email || '—'}</DetailItem>
+                <DetailItem label="KRA PIN">{tenant.KRAPin || '—'}</DetailItem>
+                <DetailItem label="P.O. Box">{tenant.POBox || '—'}</DetailItem>
+                <DetailItem label="Status"><Badge variant={tenant.status === 'ACTIVE' ? 'success' : 'neutral'}>{tenant.status}</Badge></DetailItem>
               </DetailList>
             </CardContent>
           </Card>
-        )}
-      </div>
 
-      {releaseFeatures.tenantPortal && (isAdmin || isManager) && <LinkedPortalAccount key={tenant.id} role="TENANT" tenant={{ id: tenant.id, name: tenant.fullName, email: tenant.email }} />}
+          {tenant.unit && (
+            <Card>
+              <CardHeader><CardTitle>Unit information</CardTitle><CardDescription>The unit assigned to this tenant.</CardDescription></CardHeader>
+              <CardContent>
+                <DetailList>
+                  <DetailItem label="Unit number">
+                    {tenant.unit.id ? (
+                      <Link
+                        href={`/properties/${tenant.unit.id}/unit-details`}
+                        className="inline-block max-w-full truncate underline-offset-4 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {tenant.unit.unitNo || tenant.unit.type || 'Unit'}
+                      </Link>
+                    ) : tenant.unit.unitNo || tenant.unit.type || '—'}
+                  </DetailItem>
+                  <DetailItem label="Unit type">{tenant.unit.unitType || '—'}</DetailItem>
+                  <DetailItem label="Floor">{tenant.unit.floor || '—'}</DetailItem>
+                  <DetailItem label="Size">{tenant.unit.sizeSqFt ? `${tenant.unit.sizeSqFt.toLocaleString()} sq ft` : '—'}</DetailItem>
+                  <DetailItem label="Bedrooms">{tenant.unit.bedrooms ?? '—'}</DetailItem>
+                  <DetailItem label="Bathrooms">{tenant.unit.bathrooms ?? '—'}</DetailItem>
+                </DetailList>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <TenantPaymentOverview
+          key={tenant.id}
+          tenant={tenant}
+          currentMonthlyRent={rentSchedule.currentRent}
+          regularPaymentAmount={regularPaymentAmount}
+          leaseInformation={<TenantLeaseInformation tenant={tenant} rentSchedule={rentSchedule} />}
+        >
+          {releaseFeatures.tenantPortal && (isAdmin || isManager) && <LinkedPortalAccount key={tenant.id} role="TENANT" tenant={{ id: tenant.id, name: tenant.fullName, email: tenant.email }} />}
+        </TenantPaymentOverview>
+      </div>
 
       <AttachmentSection
         tenantId={tenantId}
