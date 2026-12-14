@@ -1053,76 +1053,80 @@ export default function TenantDetailPage() {
       )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Personal information</CardTitle><CardDescription>Contact and account identifiers.</CardDescription></CardHeader>
-          <CardContent>
-            <DetailList>
-              <DetailItem label="Full name">{tenant.fullName}</DetailItem>
-              <DetailItem label="Contact">{tenant.contact || '—'}</DetailItem>
-              <DetailItem label="Email">{tenant.email || '—'}</DetailItem>
-              <DetailItem label="KRA PIN">{tenant.KRAPin || '—'}</DetailItem>
-              <DetailItem label="P.O. Box">{tenant.POBox || '—'}</DetailItem>
-              <DetailItem label="Status"><Badge variant={tenant.status === 'ACTIVE' ? 'success' : 'neutral'}>{tenant.status}</Badge></DetailItem>
-            </DetailList>
-          </CardContent>
-        </Card>
-
-        <TenantLeaseInformation tenant={tenant} rentSchedule={rentSchedule} />
-
-        <Card>
-          <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Rent, charges, and the next expected payment.</CardDescription></CardHeader>
-          <CardContent>
-            <DetailList>
-              <DetailItem label="Status"><Badge variant={tenant.paymentSummary?.status === 'UP_TO_DATE' ? 'success' : tenant.paymentSummary?.status === 'OVERDUE' ? 'destructive' : 'warning'}>{tenant.paymentSummary?.status?.replaceAll('_', ' ') ?? 'Unavailable'}</Badge></DetailItem>
-              <DetailItem label="Payment policy"><Badge variant="info">{tenant.paymentPolicy}</Badge></DetailItem>
-              <DetailItem label="Current monthly rent">{formatExactKes(rentSchedule.currentRent)}</DetailItem>
-              {tenant.rent !== rentSchedule.currentRent && (
-                <DetailItem label="Base monthly rent">{formatExactKes(tenant.rent)}</DetailItem>
-              )}
-              <DetailItem label="Service charge">
-                {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
-                {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
-                {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
-                {!tenant.serviceCharge && '—'}
-              </DetailItem>
-              <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
-              <DetailItem label="Security deposit">{formatExactKes(tenant.deposit ?? 0)}</DetailItem>
-              {regularPaymentAmount !== nextPaymentAmount && (
-                <DetailItem label="Regular payment amount">{formatExactKes(regularPaymentAmount)}</DetailItem>
-              )}
-              <DetailItem label="Next due">{tenant.paymentSummary?.nextPayment?.dueDate ? new Date(tenant.paymentSummary.nextPayment.dueDate).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Next amount">{formatExactKes(nextPaymentAmount)}</DetailItem>
-              <DetailItem label="Outstanding">{formatExactKes(tenant.paymentSummary?.paymentHistory?.outstandingBalance ?? 0)}</DetailItem>
-              <DetailItem label="Current period">{tenant.paymentSummary?.currentPeriod ? `${new Date(tenant.paymentSummary.currentPeriod.periodStart).toLocaleDateString()} – ${new Date(tenant.paymentSummary.currentPeriod.periodEnd).toLocaleDateString()}` : '—'}</DetailItem>
-            </DetailList>
-          </CardContent>
-        </Card>
-
-        {tenant.unit && (
+      <div className="space-y-6">
+        <div className={tenant.unit ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>
           <Card>
-            <CardHeader><CardTitle>Unit information</CardTitle><CardDescription>The unit assigned to this tenant.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Personal information</CardTitle><CardDescription>Contact and account identifiers.</CardDescription></CardHeader>
             <CardContent>
               <DetailList>
-                <DetailItem label="Unit number">
-                  {tenant.unit.id ? (
-                    <Link
-                      href={`/properties/${tenant.unit.id}/unit-details`}
-                      className="inline-block max-w-full truncate underline-offset-4 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {tenant.unit.unitNo || tenant.unit.type || 'Unit'}
-                    </Link>
-                  ) : tenant.unit.unitNo || tenant.unit.type || '—'}
-                </DetailItem>
-                <DetailItem label="Unit type">{tenant.unit.unitType || '—'}</DetailItem>
-                <DetailItem label="Floor">{tenant.unit.floor || '—'}</DetailItem>
-                <DetailItem label="Size">{tenant.unit.sizeSqFt ? `${tenant.unit.sizeSqFt.toLocaleString()} sq ft` : '—'}</DetailItem>
-                <DetailItem label="Bedrooms">{tenant.unit.bedrooms ?? '—'}</DetailItem>
-                <DetailItem label="Bathrooms">{tenant.unit.bathrooms ?? '—'}</DetailItem>
+                <DetailItem label="Full name">{tenant.fullName}</DetailItem>
+                <DetailItem label="Contact">{tenant.contact || '—'}</DetailItem>
+                <DetailItem label="Email">{tenant.email || '—'}</DetailItem>
+                <DetailItem label="KRA PIN">{tenant.KRAPin || '—'}</DetailItem>
+                <DetailItem label="P.O. Box">{tenant.POBox || '—'}</DetailItem>
+                <DetailItem label="Status"><Badge variant={tenant.status === 'ACTIVE' ? 'success' : 'neutral'}>{tenant.status}</Badge></DetailItem>
               </DetailList>
             </CardContent>
           </Card>
-        )}
+
+          {tenant.unit && (
+            <Card>
+              <CardHeader><CardTitle>Unit information</CardTitle><CardDescription>The unit assigned to this tenant.</CardDescription></CardHeader>
+              <CardContent>
+                <DetailList>
+                  <DetailItem label="Unit number">
+                    {tenant.unit.id ? (
+                      <Link
+                        href={`/properties/${tenant.unit.id}/unit-details`}
+                        className="inline-block max-w-full truncate underline-offset-4 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {tenant.unit.unitNo || tenant.unit.type || 'Unit'}
+                      </Link>
+                    ) : tenant.unit.unitNo || tenant.unit.type || '—'}
+                  </DetailItem>
+                  <DetailItem label="Unit type">{tenant.unit.unitType || '—'}</DetailItem>
+                  <DetailItem label="Floor">{tenant.unit.floor || '—'}</DetailItem>
+                  <DetailItem label="Size">{tenant.unit.sizeSqFt ? `${tenant.unit.sizeSqFt.toLocaleString()} sq ft` : '—'}</DetailItem>
+                  <DetailItem label="Bedrooms">{tenant.unit.bedrooms ?? '—'}</DetailItem>
+                  <DetailItem label="Bathrooms">{tenant.unit.bathrooms ?? '—'}</DetailItem>
+                </DetailList>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Rent, charges, and the next expected payment.</CardDescription></CardHeader>
+            <CardContent>
+              <DetailList>
+                <DetailItem label="Status"><Badge variant={tenant.paymentSummary?.status === 'UP_TO_DATE' ? 'success' : tenant.paymentSummary?.status === 'OVERDUE' ? 'destructive' : 'warning'}>{tenant.paymentSummary?.status?.replaceAll('_', ' ') ?? 'Unavailable'}</Badge></DetailItem>
+                <DetailItem label="Payment policy"><Badge variant="info">{tenant.paymentPolicy}</Badge></DetailItem>
+                <DetailItem label="Current monthly rent">{formatExactKes(rentSchedule.currentRent)}</DetailItem>
+                {tenant.rent !== rentSchedule.currentRent && (
+                  <DetailItem label="Base monthly rent">{formatExactKes(tenant.rent)}</DetailItem>
+                )}
+                <DetailItem label="Service charge">
+                  {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
+                  {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
+                  {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
+                  {!tenant.serviceCharge && '—'}
+                </DetailItem>
+                <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
+                <DetailItem label="Security deposit">{formatExactKes(tenant.deposit ?? 0)}</DetailItem>
+                {regularPaymentAmount !== nextPaymentAmount && (
+                  <DetailItem label="Regular payment amount">{formatExactKes(regularPaymentAmount)}</DetailItem>
+                )}
+                <DetailItem label="Next due">{tenant.paymentSummary?.nextPayment?.dueDate ? new Date(tenant.paymentSummary.nextPayment.dueDate).toLocaleDateString() : '—'}</DetailItem>
+                <DetailItem label="Next amount">{formatExactKes(nextPaymentAmount)}</DetailItem>
+                <DetailItem label="Outstanding">{formatExactKes(tenant.paymentSummary?.paymentHistory?.outstandingBalance ?? 0)}</DetailItem>
+                <DetailItem label="Current period">{tenant.paymentSummary?.currentPeriod ? `${new Date(tenant.paymentSummary.currentPeriod.periodStart).toLocaleDateString()} – ${new Date(tenant.paymentSummary.currentPeriod.periodEnd).toLocaleDateString()}` : '—'}</DetailItem>
+              </DetailList>
+            </CardContent>
+          </Card>
+
+          <TenantLeaseInformation tenant={tenant} rentSchedule={rentSchedule} />
+        </div>
       </div>
 
       {releaseFeatures.tenantPortal && (isAdmin || isManager) && <LinkedPortalAccount key={tenant.id} role="TENANT" tenant={{ id: tenant.id, name: tenant.fullName, email: tenant.email }} />}
