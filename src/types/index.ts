@@ -655,13 +655,16 @@ export interface PaymentSummary {
   monthlyRent: number;
   paymentAmountPerPeriod: number;
   nextPayment: {
-    dueDate: string;
+    dueDate: string | null;
     dueDateFormatted: string | null;
     dueDateTime: string | null;
     amount: number;
     isOverdue: boolean;
+    isInGracePeriod?: boolean;
+    remainingBalanceForNextPeriod?: number;
     timeRemaining: {
       isOverdue: boolean;
+      isInGracePeriod?: boolean;
       days: number;
       hours: number;
       minutes: number;
@@ -692,8 +695,9 @@ export interface PaymentSummary {
     lastPaymentDateFormatted: string | null;
     lastPaymentDateTime: string | null;
   };
-  status: 'UP_TO_DATE' | 'OVERDUE' | 'PARTIALLY_PAID' | 'OVERPAID' | 'NOT_STARTED' | 'UNPAID' | 'NO_PAYMENTS_DUE'; // Add new statuses
-  isRentStarted?: boolean; 
+  status: 'UP_TO_DATE' | 'OVERDUE' | 'PARTIALLY_PAID' | 'OVERPAID' | 'NOT_STARTED' | 'UNPAID' | 'NO_PAYMENTS_DUE' | 'FROZEN' | 'PAID';
+  isFrozen?: boolean;
+  isRentStarted?: boolean;
   rentStartDate?: string; 
 }
 export interface OverdueTenantsResponse {

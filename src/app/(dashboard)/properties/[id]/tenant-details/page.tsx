@@ -31,6 +31,7 @@ import { formatExactKes } from '@/lib/numberFormat';
 import { ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
 import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
+import { TenantPaymentOverview } from '@/components/tenant/TenantPaymentOverview';
 import { getTenantRentSchedule } from '@/lib/tenantRentSchedule';
 import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -570,7 +571,7 @@ export default function TenantDetailPage() {
       void fetchPaymentReports();
       void fetchInvoices();
       void fetchOutstandingInvoices();
-      void fetchTenant();
+      await fetchTenant();
       
     } catch (error) {
       console.error('Error creating payment report:', error);
@@ -762,7 +763,6 @@ export default function TenantDetailPage() {
   const { totalDue } = calculatePaymentAmounts();
   const rentSchedule = getTenantRentSchedule(tenant);
   const regularPaymentAmount = tenant.rentInfo?.paymentAmount ?? totalDue;
-  const nextPaymentAmount = tenant.paymentSummary?.nextPayment?.amount ?? totalDue;
   const partialPaymentsCount = paymentReports.filter(p => p.status === 'PARTIAL' && p.arrears > 0).length;
 
   // ==============================================
@@ -794,11 +794,12 @@ export default function TenantDetailPage() {
       onClick: () => {
         const todayKey = new Date().toISOString().slice(0, 10);
         const currentBillingPeriod = billingPeriods.find((period) => period.startDate <= todayKey && period.endDate >= todayKey)?.startDate ?? billingPeriods[0]?.startDate ?? '';
-        if (tenant.paymentSummary?.nextPayment?.dueDate) {
+        const nextDueDate = tenant.paymentSummary?.nextPayment?.dueDate;
+        if (nextDueDate) {
           setInvoiceForm(previous => ({
             ...previous,
             billingStartDate: currentBillingPeriod,
-            dueDate: new Date(tenant.paymentSummary!.nextPayment.dueDate).toISOString().split('T')[0],
+            dueDate: new Date(nextDueDate).toISOString().split('T')[0],
           }));
         } else {
           setInvoiceForm(previous => ({ ...previous, billingStartDate: currentBillingPeriod }));
@@ -1114,41 +1115,16 @@ export default function TenantDetailPage() {
           )}
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Rent, charges, and the next expected payment.</CardDescription></CardHeader>
-            <CardContent>
-              <DetailList>
-                <DetailItem label="Status"><Badge variant={tenant.paymentSummary?.status === 'UP_TO_DATE' ? 'success' : tenant.paymentSummary?.status === 'OVERDUE' ? 'destructive' : 'warning'}>{tenant.paymentSummary?.status?.replaceAll('_', ' ') ?? 'Unavailable'}</Badge></DetailItem>
-                <DetailItem label="Payment policy"><Badge variant="info">{tenant.paymentPolicy}</Badge></DetailItem>
-                <DetailItem label="Current monthly rent">{formatExactKes(rentSchedule.currentRent)}</DetailItem>
-                {tenant.rent !== rentSchedule.currentRent && (
-                  <DetailItem label="Base monthly rent">{formatExactKes(tenant.rent)}</DetailItem>
-                )}
-                <DetailItem label="Service charge">
-                  {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
-                  {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
-                  {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
-                  {!tenant.serviceCharge && '—'}
-                </DetailItem>
-                <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
-                <DetailItem label="Security deposit">{formatExactKes(tenant.deposit ?? 0)}</DetailItem>
-                {regularPaymentAmount !== nextPaymentAmount && (
-                  <DetailItem label="Regular payment amount">{formatExactKes(regularPaymentAmount)}</DetailItem>
-                )}
-                <DetailItem label="Next due">{tenant.paymentSummary?.nextPayment?.dueDate ? new Date(tenant.paymentSummary.nextPayment.dueDate).toLocaleDateString() : '—'}</DetailItem>
-                <DetailItem label="Next amount">{formatExactKes(nextPaymentAmount)}</DetailItem>
-                <DetailItem label="Outstanding">{formatExactKes(tenant.paymentSummary?.paymentHistory?.outstandingBalance ?? 0)}</DetailItem>
-                <DetailItem label="Current period">{tenant.paymentSummary?.currentPeriod ? `${new Date(tenant.paymentSummary.currentPeriod.periodStart).toLocaleDateString()} – ${new Date(tenant.paymentSummary.currentPeriod.periodEnd).toLocaleDateString()}` : '—'}</DetailItem>
-              </DetailList>
-            </CardContent>
-          </Card>
-
-          <TenantLeaseInformation tenant={tenant} rentSchedule={rentSchedule} />
-        </div>
+        <TenantPaymentOverview
+          key={tenant.id}
+          tenant={tenant}
+          currentMonthlyRent={rentSchedule.currentRent}
+          regularPaymentAmount={regularPaymentAmount}
+          leaseInformation={<TenantLeaseInformation tenant={tenant} rentSchedule={rentSchedule} />}
+        >
+          {releaseFeatures.tenantPortal && (isAdmin || isManager) && <LinkedPortalAccount key={tenant.id} role="TENANT" tenant={{ id: tenant.id, name: tenant.fullName, email: tenant.email }} />}
+        </TenantPaymentOverview>
       </div>
-
-      {releaseFeatures.tenantPortal && (isAdmin || isManager) && <LinkedPortalAccount key={tenant.id} role="TENANT" tenant={{ id: tenant.id, name: tenant.fullName, email: tenant.email }} />}
 
       <AttachmentSection
         tenantId={tenantId}
