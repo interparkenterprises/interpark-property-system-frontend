@@ -31,6 +31,7 @@ import { formatExactKes } from '@/lib/numberFormat';
 import { ChevronRight } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
 import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
+import { getTenantRentSchedule } from '@/lib/tenantRentSchedule';
 import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildBillingPeriods, defaultPaymentPeriod, normalizePaymentPeriod } from '@/lib/paymentPeriods';
@@ -755,6 +756,9 @@ export default function TenantDetailPage() {
   }
 
   const { totalDue } = calculatePaymentAmounts();
+  const rentSchedule = getTenantRentSchedule(tenant);
+  const regularPaymentAmount = tenant.rentInfo?.paymentAmount ?? totalDue;
+  const nextPaymentAmount = tenant.paymentSummary?.nextPayment?.amount ?? totalDue;
   const partialPaymentsCount = paymentReports.filter(p => p.status === 'PARTIAL' && p.arrears > 0).length;
 
   // ==============================================
@@ -970,21 +974,6 @@ export default function TenantDetailPage() {
         actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => router.push(tenantWorkspaceHref)}>Back to tenants</Button>{canDeleteTenant && <Button variant="destructive" onClick={() => setShowDeleteTenantDialog(true)}>Delete tenant</Button>}</div>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Monthly rent</CardDescription><CardTitle className="text-xl" title={formatExactKes(tenant.rent ?? 0)}>{formatExactKes(tenant.rent ?? 0)}</CardTitle></CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Payment amount</CardDescription><CardTitle className="text-xl" title={formatExactKes(tenant.rentInfo?.paymentAmount ?? totalDue)}>{formatExactKes(tenant.rentInfo?.paymentAmount ?? totalDue)}</CardTitle></CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Security deposit</CardDescription><CardTitle className="text-xl" title={formatExactKes(tenant.deposit ?? 0)}>{formatExactKes(tenant.deposit ?? 0)}</CardTitle></CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Payment policy</CardDescription><CardTitle className="text-xl"><Badge variant="info">{tenant.paymentPolicy}</Badge></CardTitle></CardHeader>
-        </Card>
-      </div>
-
       {quickActions.length > 0 && (
         <Card>
           <CardHeader>
@@ -1079,15 +1068,31 @@ export default function TenantDetailPage() {
           </CardContent>
         </Card>
 
-        <TenantLeaseInformation tenant={tenant} />
+        <TenantLeaseInformation tenant={tenant} rentSchedule={rentSchedule} />
 
         <Card>
-          <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Current period and next expected payment.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Rent, charges, and the next expected payment.</CardDescription></CardHeader>
           <CardContent>
             <DetailList>
               <DetailItem label="Status"><Badge variant={tenant.paymentSummary?.status === 'UP_TO_DATE' ? 'success' : tenant.paymentSummary?.status === 'OVERDUE' ? 'destructive' : 'warning'}>{tenant.paymentSummary?.status?.replaceAll('_', ' ') ?? 'Unavailable'}</Badge></DetailItem>
+              <DetailItem label="Payment policy"><Badge variant="info">{tenant.paymentPolicy}</Badge></DetailItem>
+              <DetailItem label="Current monthly rent">{formatExactKes(rentSchedule.currentRent)}</DetailItem>
+              {tenant.rent !== rentSchedule.currentRent && (
+                <DetailItem label="Base monthly rent">{formatExactKes(tenant.rent)}</DetailItem>
+              )}
+              <DetailItem label="Service charge">
+                {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
+                {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
+                {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
+                {!tenant.serviceCharge && '—'}
+              </DetailItem>
+              <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
+              <DetailItem label="Security deposit">{formatExactKes(tenant.deposit ?? 0)}</DetailItem>
+              {regularPaymentAmount !== nextPaymentAmount && (
+                <DetailItem label="Regular payment amount">{formatExactKes(regularPaymentAmount)}</DetailItem>
+              )}
               <DetailItem label="Next due">{tenant.paymentSummary?.nextPayment?.dueDate ? new Date(tenant.paymentSummary.nextPayment.dueDate).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Next amount">{formatExactKes(tenant.paymentSummary?.nextPayment?.amount ?? totalDue)}</DetailItem>
+              <DetailItem label="Next amount">{formatExactKes(nextPaymentAmount)}</DetailItem>
               <DetailItem label="Outstanding">{formatExactKes(tenant.paymentSummary?.paymentHistory?.outstandingBalance ?? 0)}</DetailItem>
               <DetailItem label="Current period">{tenant.paymentSummary?.currentPeriod ? `${new Date(tenant.paymentSummary.currentPeriod.periodStart).toLocaleDateString()} – ${new Date(tenant.paymentSummary.currentPeriod.periodEnd).toLocaleDateString()}` : '—'}</DetailItem>
             </DetailList>

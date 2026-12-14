@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DetailItem, DetailList } from '@/components/ui/detail-list'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { toNairobiDateKey } from '@/lib/calendarDate'
+import type { getTenantRentSchedule } from '@/lib/tenantRentSchedule'
 import { formatDateToOrdinal } from '@/lib/dateUtils'
 import { formatExactKes } from '@/lib/numberFormat'
 import type { EscalationFrequency, Tenant } from '@/types'
@@ -16,38 +16,23 @@ const frequencyLabels: Record<EscalationFrequency, string> = {
 
 const statusVariants = { Previous: 'neutral', Current: 'success', Upcoming: 'info' } as const
 
-export function TenantLeaseInformation({ tenant }: { tenant: Tenant }) {
-  const today = toNairobiDateKey()
-  const escalationRate = tenant.escalationRate ?? 0
-  const hasEscalation = escalationRate > 0
-  const schedule = (tenant.rentSchedule ?? []).flatMap((entry) => {
-    const date = new Date(entry.date)
-    if (!entry.date || !Number.isFinite(date.getTime()) || !Number.isFinite(entry.monthlyRent)) return []
-    return [{ ...entry, effectiveDate: toNairobiDateKey(date) }]
-  }).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.period - b.period)
-
-  const latestEffective = schedule.filter(({ effectiveDate }) => effectiveDate <= today).at(-1)
-  // The API returns a finite schedule. Its current rent can be from a later period than the final row.
-  const scheduleEnded = latestEffective && latestEffective === schedule.at(-1) &&
-    (tenant.rentInfo?.escalationsApplied ?? 0) > latestEffective.period
-  const currentEntry = scheduleEnded ? undefined : latestEffective
-  const currentRent = currentEntry?.monthlyRent ?? tenant.rentInfo?.monthlyRent ?? tenant.rentInfo?.currentRent ?? tenant.rent
-  const nextEntry = hasEscalation
-    ? schedule.find(({ period, effectiveDate }) => period > 0 && effectiveDate > today)
-    : undefined
+export function TenantLeaseInformation({ tenant, rentSchedule }: {
+  tenant: Tenant
+  rentSchedule: ReturnType<typeof getTenantRentSchedule>
+}) {
+  const { today, escalationRate, hasEscalation, schedule, currentEntry, currentRent, nextEntry } = rentSchedule
 
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Lease information</CardTitle>
-        <CardDescription>Lease dates, escalation and billing terms.</CardDescription>
+        <CardDescription>Lease dates and scheduled rent changes.</CardDescription>
       </CardHeader>
       <CardContent>
         <DetailList>
           <DetailItem label="Lease term">{tenant.leaseTerm || '—'}</DetailItem>
           <DetailItem label="Term start">{tenant.termStart ? new Date(tenant.termStart).toLocaleDateString() : '—'}</DetailItem>
           <DetailItem label="Rent start">{tenant.rentStart ? new Date(tenant.rentStart).toLocaleDateString() : '—'}</DetailItem>
-          <DetailItem label="Current monthly rent">{formatExactKes(currentRent)}</DetailItem>
           <DetailItem label="Escalation percentage">{hasEscalation ? `${escalationRate}%` : 'None'}</DetailItem>
           {hasEscalation && (
             <>
@@ -57,13 +42,6 @@ export function TenantLeaseInformation({ tenant }: { tenant: Tenant }) {
               <DetailItem label="Monthly rent increase">{nextEntry ? formatExactKes(nextEntry.monthlyRent - currentRent) : '—'}</DetailItem>
             </>
           )}
-          <DetailItem label="Service charge">
-            {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
-            {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
-            {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
-            {!tenant.serviceCharge && '—'}
-          </DetailItem>
-          <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
         </DetailList>
         {hasEscalation && schedule.length > 0 && (
           <Accordion className="border-t border-border">
