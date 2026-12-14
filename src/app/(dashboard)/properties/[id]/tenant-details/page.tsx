@@ -30,6 +30,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { formatExactKes } from '@/lib/numberFormat';
 import { ChevronRight } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
+import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
 import { FormDatePicker } from '@/components/ui/form-date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildBillingPeriods, defaultPaymentPeriod, normalizePaymentPeriod } from '@/lib/paymentPeriods';
@@ -1078,24 +1079,7 @@ export default function TenantDetailPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader><CardTitle>Lease information</CardTitle><CardDescription>Lease dates, escalation and billing terms.</CardDescription></CardHeader>
-          <CardContent>
-            <DetailList>
-              <DetailItem label="Lease term">{tenant.leaseTerm || '—'}</DetailItem>
-              <DetailItem label="Term start">{tenant.termStart ? new Date(tenant.termStart).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Rent start">{tenant.rentStart ? new Date(tenant.rentStart).toLocaleDateString() : '—'}</DetailItem>
-              <DetailItem label="Escalation">{tenant.escalationRate ? `${tenant.escalationRate}% ${tenant.escalationFrequency ? `· ${tenant.escalationFrequency.replace('_', ' ').toLowerCase()}` : ''}` : 'None'}</DetailItem>
-              <DetailItem label="Service charge">
-                {tenant.serviceCharge?.type === 'FIXED' && formatExactKes(tenant.serviceCharge.fixedAmount ?? 0)}
-                {tenant.serviceCharge?.type === 'PERCENTAGE' && `${tenant.serviceCharge.percentage ?? 0}%`}
-                {tenant.serviceCharge?.type === 'PER_SQ_FT' && `${formatExactKes(tenant.serviceCharge.perSqFtRate ?? 0)} per sq ft`}
-                {!tenant.serviceCharge && '—'}
-              </DetailItem>
-              <DetailItem label="VAT">{tenant.vatRate ? `${tenant.vatRate}% · ${tenant.vatType}` : tenant.vatType}</DetailItem>
-            </DetailList>
-          </CardContent>
-        </Card>
+        <TenantLeaseInformation tenant={tenant} />
 
         <Card>
           <CardHeader><CardTitle>Payment position</CardTitle><CardDescription>Current period and next expected payment.</CardDescription></CardHeader>
