@@ -8,6 +8,8 @@ import { CreditCard, Download, Droplets, FileText, Pencil, Trash2, Zap } from 'l
 import { Bill, BillType, BillStatus, Tenant, BillInvoice, InvoiceStatus } from '@/types';
 import { billsAPI, tenantsAPI, billInvoicesAPI } from '@/lib/api';
 import { downloadUtilityBillInvoice } from '@/lib/utilityBillInvoiceDownload';
+import { tenantReportPermissions } from '@/lib/tenantReportDownload';
+import { useTenantReportDownload } from '@/hooks/useTenantReportDownload';
 import { Button } from '@/components/ui/button';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
 import {
@@ -116,6 +118,9 @@ export default function TenantBillsPage() {
   const canDownloadBillInvoice = isAdmin || isManager || permissions.billInvoices.canExport;
   
   const [tenant, setTenant] = useState<Tenant | null>(null);
+  const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id);
+  const canDownloadReport = canAccessBillsPage && tenant?.id === tenantId &&
+    (isAdmin || isManager || hasPermission(tenantReportPermissions.bill));
   const [bills, setBills] = useState<Bill[]>([]);
   const [billInvoices, setBillInvoices] = useState<BillInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -881,6 +886,12 @@ export default function TenantBillsPage() {
           <>
             {(isAdmin || isManager || permissions.billInvoices.canView) && (
               <Button variant="outline" onClick={() => router.push(`/properties/${tenantId}/tenant-details/bill-invoices`)}>Bill invoices</Button>
+            )}
+            {canDownloadReport && (
+              <Button type="button" variant="outline" loading={downloadingReport === 'bill'} onClick={() => void downloadReport('bill')}>
+                {downloadingReport !== 'bill' && <Download className="size-4" aria-hidden="true" />}
+                Download Report
+              </Button>
             )}
             {canCreateBill && (
               <Button onClick={() => { resetBillForm(); setShowCreateDialog(true); if (canViewBills || canRecordMeterReadings) fetchLastBillInfo(billForm.type) }}>Create bill</Button>

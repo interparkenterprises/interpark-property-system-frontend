@@ -7,7 +7,7 @@ export const releaseFeatures = {
   propertyNotifications: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_PROPERTY_NOTIFICATIONS ?? 'true'),
   commercialHeadTerms: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMMERCIAL_HEAD_TERMS ?? 'true'),
   residentialTenancyAgreement: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_RESIDENTIAL_TENANCY_AGREEMENT ?? 'true'),
-  comprehensiveTenantReport: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMPREHENSIVE_TENANT_REPORT),
+  comprehensiveTenantReport: explicitlyEnabled(process.env.NEXT_PUBLIC_RELEASE_COMPREHENSIVE_TENANT_REPORT ?? 'true'),
 } as const
 
 export function requireComprehensiveTenantReport() {
