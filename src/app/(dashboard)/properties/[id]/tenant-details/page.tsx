@@ -43,6 +43,9 @@ const reportOptions: { id: TenantReport; label: string; description: string }[] 
   { id: 'comprehensive', label: 'Comprehensive Tenant Payment Report', description: 'Combined rent and utility financial history' },
 ];
 
+const demandPeriodOptions = ['7 days', '14 days', '21 days'];
+const initialDemandLetterForm = { demandPeriod: demandPeriodOptions[0], notes: '' };
+
 const financialRowClass = 'group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-md last:rounded-b-md enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50';
 const financialRowIconClass = 'flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground';
 const financialRowChevronClass = 'size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground';
@@ -160,10 +163,7 @@ export default function TenantDetailPage() {
     status: 'PAID' as PaymentStatus,
   });
 
-  const [demandLetterForm, setDemandLetterForm] = useState({
-    demandPeriod: '',
-    notes: '',
-  });
+  const [demandLetterForm, setDemandLetterForm] = useState(initialDemandLetterForm);
 
   const tenantId = params.id as string;
   const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id);
@@ -639,12 +639,14 @@ export default function TenantDetailPage() {
       setGeneratingDemandLetter(true);
       toast.loading('Generating demand letter...');
       
-      const demandLetter = await demandLettersAPI.autoGenerate(tenantId);
+      const demandLetter = await demandLettersAPI.autoGenerate(tenantId, {
+        demandPeriod: demandLetterForm.demandPeriod,
+        notes: demandLetterForm.notes.trim() || undefined,
+      });
       
       toast.dismiss();
       toast.success(`Demand letter ${demandLetter.letterNumber} generated successfully!`);
       setShowDemandLetterDialog(false);
-      setDemandLetterForm({ demandPeriod: '', notes: '' });
       fetchDemandLetters();
       
       if (demandLetter.documentUrl) {
@@ -906,7 +908,10 @@ export default function TenantDetailPage() {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
         </svg>
       ),
-      onClick: () => setShowDemandLetterDialog(true),
+      onClick: () => {
+        setDemandLetterForm(initialDemandLetterForm);
+        setShowDemandLetterDialog(true);
+      },
       variant: 'danger',
       permission: isAdmin || isManager || permissions.demandLetters.canCreate,
       description: 'Generate demand letter',
@@ -1914,6 +1919,25 @@ export default function TenantDetailPage() {
               </div>
 
               <div className="min-w-0 space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="demand-payment-deadline">Payment deadline</Label>
+                  <Select
+                    value={demandLetterForm.demandPeriod}
+                    onValueChange={(demandPeriod) => setDemandLetterForm((form) => ({ ...form, demandPeriod }))}
+                    disabled={generatingDemandLetter}
+                  >
+                    <SelectTrigger id="demand-payment-deadline" aria-describedby="demand-payment-deadline-preview">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {demandPeriodOptions.map((period) => <SelectItem key={period} value={period}>{period}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p id="demand-payment-deadline-preview" className="text-xs text-muted-foreground">
+                    The letter will request payment within {demandLetterForm.demandPeriod} from the date of issue.
+                  </p>
+                </div>
+
                 <section className="space-y-2" aria-labelledby="demand-notes-heading">
                   <div>
                     <h3 id="demand-notes-heading" className="text-sm font-semibold text-foreground">Additional notes</h3>
@@ -1922,7 +1946,7 @@ export default function TenantDetailPage() {
                   <Label htmlFor="demand-notes" className="sr-only">Additional notes</Label>
                   <Textarea
                     id="demand-notes"
-                    placeholder="For example: Include a 14-day payment deadline or mention a previous payment arrangement."
+                    placeholder="For example: Mention a previous payment arrangement."
                     value={demandLetterForm.notes}
                     onChange={(event) => setDemandLetterForm({ ...demandLetterForm, notes: event.target.value })}
                     className="min-h-40 resize-y"
@@ -1935,7 +1959,7 @@ export default function TenantDetailPage() {
                   <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                     <li>The demand letter will be saved to the tenant documents.</li>
                     <li>A notification will be sent to the tenant.</li>
-                    <li>You can preview the letter before finalizing.</li>
+                    <li>The generated letter will be available under Demand Letters.</li>
                     <li>The letter will use the current date.</li>
                   </ul>
                 </section>
@@ -1946,10 +1970,7 @@ export default function TenantDetailPage() {
           <DialogFooter className="shrink-0 px-5 py-4 sm:px-6">
             <Button
               variant="outline"
-              onClick={() => {
-                setShowDemandLetterDialog(false);
-                setDemandLetterForm({ demandPeriod: '', notes: '' });
-              }}
+              onClick={() => setShowDemandLetterDialog(false)}
               disabled={generatingDemandLetter}
             >
               Cancel
