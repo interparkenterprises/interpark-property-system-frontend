@@ -2755,6 +2755,21 @@ export interface DemandLetterQueryParams {
   limit?: number;
 }
 
+export type DemandLetterObligation = {
+  id: string;
+  kind: 'rent' | 'bill';
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  balance: number;
+  period: string | null;
+};
+
+export type DemandLetterObligations = {
+  obligations: DemandLetterObligation[];
+  totalOutstanding: number;
+};
+
 export interface OverdueInvoicesResponse {
   invoices: Invoice[];
   totalOutstanding: number;
