@@ -3738,21 +3738,65 @@ export const demandLettersAPI = {
       const response = await api.get<Blob>(`/demand-letters/${id}/download`, { responseType: 'blob' });
       const pdf = response.data;
 
-      if (pdf.type.split(';')[0] !== 'application/pdf' || await pdf.slice(0, 5).text() !== '%PDF-') {
-        throw new Error('The server did not return the official PDF. Contact support to retrieve this demand letter.');
+      const contentType = pdf.type.split(';')[0];
+      const isPdfType = contentType === 'application/pdf' || contentType === 'application/octet-stream';
+      
+      // 1. Check if it's a valid PDF
+      if (isPdfType) {
+        const header = await pdf.slice(0, 5).text();
+        if (header === '%PDF-') {
+          return pdf; // Valid PDF, proceed
+        }
       }
 
-      return pdf;
-    } catch (error) {
-      if (!axios.isAxiosError(error)) throw error;
+      // 2. DEBUGGING: Read the actual response to see what the server sent
+      const rawText = await pdf.text();
+      /*console.error('--- DEMAND LETTER DOWNLOAD DEBUG ---');
+      console.error('Content-Type:', pdf.type);
+      console.error('Response Status:', response.status);
+      console.error('Raw Response Text:', rawText);
+      console.error('------------------------------------'); */
 
-      const body: unknown = error.response?.data;
-      const errorData = body instanceof Blob && body.type.includes('json')
-        ? await body.text().then((text) => JSON.parse(text)).catch(() => undefined)
-        : undefined;
-      throw new ApiError(errorData?.message || 'Failed to download demand letter PDF', {
-        statusCode: error.response?.status,
-      });
+      let errorMessage = 'The server did not return a valid PDF.';
+      
+      try {
+        // Try parsing as JSON (common for API errors)
+        const json = JSON.parse(rawText);
+        errorMessage = json.message || json.error || errorMessage;
+      } catch {
+        // If it's not JSON, analyze the text
+        if (rawText.includes('<!DOCTYPE html>') || rawText.includes('<html>')) {
+          errorMessage = 'The server returned an HTML page (likely a 404, 500, or auth redirect) instead of a PDF. Check backend logs.';
+        } else if (rawText.trim() === '') {
+          errorMessage = 'The server returned an empty response. The PDF may not have been generated or saved to storage.';
+        } else {
+          errorMessage = `Server returned invalid format (${pdf.type || 'unknown'}). Preview: ${rawText.substring(0, 150)}...`;
+        }
+      }
+
+      throw new Error(errorMessage);
+    } catch (error) {
+      // 3. Handle actual Axios HTTP errors (e.g., 404, 500, 403)
+      if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text();
+          const json = JSON.parse(text);
+          throw new ApiError(json.message || 'Failed to download demand letter PDF', {
+            statusCode: error.response.status,
+          });
+        } catch {
+          throw new ApiError(`Failed to download demand letter PDF (Status: ${error.response?.status})`, {
+            statusCode: error.response?.status,
+          });
+        }
+      }
+      
+      // Re-throw our custom Error or ApiError
+      if (error instanceof ApiError || error instanceof Error) {
+        throw error;
+      }
+
+      throw new Error('Failed to download demand letter PDF');
     }
   },
 

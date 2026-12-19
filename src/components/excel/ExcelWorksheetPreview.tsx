@@ -63,7 +63,7 @@ export function ExcelWorksheetPreview({ sheet }: { sheet: Worksheet }) {
                   borderBottom: cell.border?.bottom ? `1px solid ${color(cell.border.bottom.color?.argb)}` : undefined,
                 }
                 const hasFilter = filters.has(cell.address)
-                return <td key={cell.address} colSpan={span} style={style} className="relative whitespace-pre-wrap break-words px-1.5 align-middle">
+                return <td key={cell.address} colSpan={span} style={style} className="relative whitespace-pre-wrap wrap-break-word px-1.5 align-middle">
                   {row.number === 1 && column.number === 1 && sheet.getImages().length > 0 && (
                     <Image src={excelBrand.logo} alt={excelBrand.name} width={excelBrand.logoWidth} height={excelBrand.logoHeight} className="absolute top-1 left-0 max-w-none" />
                   )}

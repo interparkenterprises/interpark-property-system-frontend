@@ -83,7 +83,7 @@ export function LandlordList({ landlords, onDelete }: LandlordListProps) {
   return (
     <div className="space-y-3">
       <div className="hidden md:block">
-        <Table className="min-w-[880px]">
+        <Table className="min-w-220">
           <TableHead>
             <TableHeader>Contact Info</TableHeader>
             <TableHeader className="hidden xl:table-cell">ID Number</TableHeader>
@@ -105,7 +105,7 @@ export function LandlordList({ landlords, onDelete }: LandlordListProps) {
                   <TableCell><CountBadge count={propertyCount} singular="property" plural="properties" /></TableCell>
                   <TableCell className="hidden 2xl:table-cell"><CountBadge count={offerCount} singular="offer" plural="offers" /></TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{dateFormatter.format(new Date(landlord.createdAt))}</TableCell>
-                  <TableCell className="min-w-[340px]"><LandlordActions landlord={landlord} onDelete={onDelete} /></TableCell>
+                  <TableCell className="min-w-85"><LandlordActions landlord={landlord} onDelete={onDelete} /></TableCell>
                 </TableRow>
               )
             })}
