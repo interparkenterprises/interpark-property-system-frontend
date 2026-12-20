@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatExactKes } from '@/lib/numberFormat';
+import { downloadBlob } from '@/lib/documentDownload';
 import { ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
 import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
@@ -42,6 +43,9 @@ const reportOptions: { id: TenantReport; label: string; description: string }[] 
   { id: 'bill', label: 'Tenant Bill Payment Report', description: 'Utility bills and payment history' },
   { id: 'comprehensive', label: 'Comprehensive Tenant Payment Report', description: 'Combined rent and utility financial history' },
 ];
+
+const demandPeriodOptions = ['7 days', '14 days', '21 days'];
+const initialDemandLetterForm = { demandPeriod: demandPeriodOptions[0], notes: '' };
 
 const financialRowClass = 'group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-md last:rounded-b-md enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50';
 const financialRowIconClass = 'flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground';
@@ -160,10 +164,7 @@ export default function TenantDetailPage() {
     status: 'PAID' as PaymentStatus,
   });
 
-  const [demandLetterForm, setDemandLetterForm] = useState({
-    demandPeriod: '',
-    notes: '',
-  });
+  const [demandLetterForm, setDemandLetterForm] = useState(initialDemandLetterForm);
 
   const tenantId = params.id as string;
   const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id);
@@ -624,6 +625,25 @@ export default function TenantDetailPage() {
     }
   };
 
+  const downloadIssuedDemandLetter = async ({ id, letterNumber }: Pick<DemandLetter, 'id' | 'letterNumber'>) => {
+    const downloadToast = toast.loading(`Downloading demand letter ${letterNumber}…`);
+
+    try {
+      downloadBlob(await demandLettersAPI.downloadPDF(id), `${letterNumber}.pdf`);
+      toast.success(`Demand letter ${letterNumber} generated. Download started.`, { id: downloadToast });
+    } catch (error) {
+      toast.error(`Demand letter ${letterNumber} was generated, but the PDF could not be downloaded.`, {
+        id: downloadToast,
+        description: error instanceof Error ? error.message : 'The official PDF is available through Demand Letters.',
+        duration: Infinity,
+        action: {
+          label: 'Retry download',
+          onClick: () => void downloadIssuedDemandLetter({ id, letterNumber }),
+        },
+      });
+    }
+  };
+
   const handleGenerateDemandLetter = async () => {
     if (!tenant) {
       toast.error('Tenant information not available');
@@ -635,25 +655,22 @@ export default function TenantDetailPage() {
       return;
     }
 
+    setGeneratingDemandLetter(true);
+    const generationToast = toast.loading('Generating demand letter…');
     try {
-      setGeneratingDemandLetter(true);
-      toast.loading('Generating demand letter...');
       
-      const demandLetter = await demandLettersAPI.autoGenerate(tenantId);
+      const demandLetter = await demandLettersAPI.autoGenerate(tenantId, {
+        demandPeriod: demandLetterForm.demandPeriod,
+        notes: demandLetterForm.notes.trim() || undefined,
+      });
       
-      toast.dismiss();
-      toast.success(`Demand letter ${demandLetter.letterNumber} generated successfully!`);
+      toast.dismiss(generationToast);
       setShowDemandLetterDialog(false);
-      setDemandLetterForm({ demandPeriod: '', notes: '' });
-      fetchDemandLetters();
-      
-      if (demandLetter.documentUrl) {
-        await demandLettersAPI.downloadPDF(demandLetter.id);
-      }
+      void fetchDemandLetters();
+      void downloadIssuedDemandLetter(demandLetter);
     } catch (error) {
       console.error('Error generating demand letter:', error);
-      toast.dismiss();
-      toast.error(error instanceof Error ? error.message : 'Failed to generate demand letter');
+      toast.error(error instanceof Error ? error.message : 'Failed to generate demand letter', { id: generationToast });
     } finally {
       setGeneratingDemandLetter(false);
     }
@@ -906,7 +923,10 @@ export default function TenantDetailPage() {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
         </svg>
       ),
-      onClick: () => setShowDemandLetterDialog(true),
+      onClick: () => {
+        setDemandLetterForm(initialDemandLetterForm);
+        setShowDemandLetterDialog(true);
+      },
       variant: 'danger',
       permission: isAdmin || isManager || permissions.demandLetters.canCreate,
       description: 'Generate demand letter',
@@ -1859,7 +1879,7 @@ export default function TenantDetailPage() {
             <DialogTitle>Generate Demand Letter</DialogTitle>
             <DialogDescription>
               Create a demand letter for {tenant.fullName}
-              {tenant.unit?.unitNo ? ` · Unit ${tenant.unit.unitNo}` : ''} using the existing overdue invoice calculation.
+              {tenant.unit?.unitNo ? ` · Unit ${tenant.unit.unitNo}` : ''}.
             </DialogDescription>
           </DialogHeader>
 
@@ -1876,7 +1896,7 @@ export default function TenantDetailPage() {
                     <div className="min-w-0">
                       <h3 id="demand-generation-heading" className="text-sm font-semibold text-foreground">Automatic generation</h3>
                       <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                        The system will fetch this tenant&apos;s overdue invoices and calculate the total outstanding amount automatically.
+                        The server determines the outstanding rent and bill balances when it issues the letter. The overdue invoices page shows rent invoices only.
                       </p>
                       {(isAdmin || isManager || permissions.demandLetters.canView) && (
                         <Button
@@ -1898,7 +1918,6 @@ export default function TenantDetailPage() {
                   <h3 id="demand-contents-heading" className="text-sm font-semibold text-foreground">Letter contents</h3>
                   <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                     {[
-                      'All overdue invoices with dates and amounts',
                       'Total outstanding balance',
                       'Tenant and property information',
                       'Payment instructions and deadline',
@@ -1914,6 +1933,25 @@ export default function TenantDetailPage() {
               </div>
 
               <div className="min-w-0 space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="demand-payment-deadline">Payment deadline</Label>
+                  <Select
+                    value={demandLetterForm.demandPeriod}
+                    onValueChange={(demandPeriod) => setDemandLetterForm((form) => ({ ...form, demandPeriod }))}
+                    disabled={generatingDemandLetter}
+                  >
+                    <SelectTrigger id="demand-payment-deadline" aria-describedby="demand-payment-deadline-preview">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {demandPeriodOptions.map((period) => <SelectItem key={period} value={period}>{period}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p id="demand-payment-deadline-preview" className="text-xs text-muted-foreground">
+                    The letter will request payment within {demandLetterForm.demandPeriod} from the date of issue.
+                  </p>
+                </div>
+
                 <section className="space-y-2" aria-labelledby="demand-notes-heading">
                   <div>
                     <h3 id="demand-notes-heading" className="text-sm font-semibold text-foreground">Additional notes</h3>
@@ -1922,7 +1960,7 @@ export default function TenantDetailPage() {
                   <Label htmlFor="demand-notes" className="sr-only">Additional notes</Label>
                   <Textarea
                     id="demand-notes"
-                    placeholder="For example: Include a 14-day payment deadline or mention a previous payment arrangement."
+                    placeholder="For example: Mention a previous payment arrangement."
                     value={demandLetterForm.notes}
                     onChange={(event) => setDemandLetterForm({ ...demandLetterForm, notes: event.target.value })}
                     className="min-h-40 resize-y"
@@ -1935,7 +1973,7 @@ export default function TenantDetailPage() {
                   <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                     <li>The demand letter will be saved to the tenant documents.</li>
                     <li>A notification will be sent to the tenant.</li>
-                    <li>You can preview the letter before finalizing.</li>
+                    <li>The generated letter will be available under Demand Letters.</li>
                     <li>The letter will use the current date.</li>
                   </ul>
                 </section>
@@ -1946,10 +1984,7 @@ export default function TenantDetailPage() {
           <DialogFooter className="shrink-0 px-5 py-4 sm:px-6">
             <Button
               variant="outline"
-              onClick={() => {
-                setShowDemandLetterDialog(false);
-                setDemandLetterForm({ demandPeriod: '', notes: '' });
-              }}
+              onClick={() => setShowDemandLetterDialog(false)}
               disabled={generatingDemandLetter}
             >
               Cancel
