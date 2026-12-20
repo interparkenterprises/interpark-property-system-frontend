@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatExactKes } from '@/lib/numberFormat';
+import { downloadBlob } from '@/lib/documentDownload';
 import { ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { TenantFreezePanel } from '@/components/tenant/TenantFreezePanel';
 import { TenantLeaseInformation } from '@/components/tenant/TenantLeaseInformation';
@@ -624,6 +625,25 @@ export default function TenantDetailPage() {
     }
   };
 
+  const downloadIssuedDemandLetter = async ({ id, letterNumber }: Pick<DemandLetter, 'id' | 'letterNumber'>) => {
+    const downloadToast = toast.loading(`Downloading demand letter ${letterNumber}…`);
+
+    try {
+      downloadBlob(await demandLettersAPI.downloadPDF(id), `${letterNumber}.pdf`);
+      toast.success(`Demand letter ${letterNumber} generated. Download started.`, { id: downloadToast });
+    } catch (error) {
+      toast.error(`Demand letter ${letterNumber} was generated, but the PDF could not be downloaded.`, {
+        id: downloadToast,
+        description: error instanceof Error ? error.message : 'The official PDF is available through Demand Letters.',
+        duration: Infinity,
+        action: {
+          label: 'Retry download',
+          onClick: () => void downloadIssuedDemandLetter({ id, letterNumber }),
+        },
+      });
+    }
+  };
+
   const handleGenerateDemandLetter = async () => {
     if (!tenant) {
       toast.error('Tenant information not available');
@@ -635,27 +655,22 @@ export default function TenantDetailPage() {
       return;
     }
 
+    setGeneratingDemandLetter(true);
+    const generationToast = toast.loading('Generating demand letter…');
     try {
-      setGeneratingDemandLetter(true);
-      toast.loading('Generating demand letter...');
       
       const demandLetter = await demandLettersAPI.autoGenerate(tenantId, {
         demandPeriod: demandLetterForm.demandPeriod,
         notes: demandLetterForm.notes.trim() || undefined,
       });
       
-      toast.dismiss();
-      toast.success(`Demand letter ${demandLetter.letterNumber} generated successfully!`);
+      toast.dismiss(generationToast);
       setShowDemandLetterDialog(false);
-      fetchDemandLetters();
-      
-      if (demandLetter.documentUrl) {
-        await demandLettersAPI.downloadPDF(demandLetter.id);
-      }
+      void fetchDemandLetters();
+      void downloadIssuedDemandLetter(demandLetter);
     } catch (error) {
       console.error('Error generating demand letter:', error);
-      toast.dismiss();
-      toast.error(error instanceof Error ? error.message : 'Failed to generate demand letter');
+      toast.error(error instanceof Error ? error.message : 'Failed to generate demand letter', { id: generationToast });
     } finally {
       setGeneratingDemandLetter(false);
     }
@@ -1864,7 +1879,7 @@ export default function TenantDetailPage() {
             <DialogTitle>Generate Demand Letter</DialogTitle>
             <DialogDescription>
               Create a demand letter for {tenant.fullName}
-              {tenant.unit?.unitNo ? ` · Unit ${tenant.unit.unitNo}` : ''} using the existing overdue invoice calculation.
+              {tenant.unit?.unitNo ? ` · Unit ${tenant.unit.unitNo}` : ''}.
             </DialogDescription>
           </DialogHeader>
 
@@ -1881,7 +1896,7 @@ export default function TenantDetailPage() {
                     <div className="min-w-0">
                       <h3 id="demand-generation-heading" className="text-sm font-semibold text-foreground">Automatic generation</h3>
                       <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                        The system will fetch this tenant&apos;s overdue invoices and calculate the total outstanding amount automatically.
+                        The server determines the outstanding rent and bill balances when it issues the letter. The overdue invoices page shows rent invoices only.
                       </p>
                       {(isAdmin || isManager || permissions.demandLetters.canView) && (
                         <Button
@@ -1903,7 +1918,6 @@ export default function TenantDetailPage() {
                   <h3 id="demand-contents-heading" className="text-sm font-semibold text-foreground">Letter contents</h3>
                   <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                     {[
-                      'All overdue invoices with dates and amounts',
                       'Total outstanding balance',
                       'Tenant and property information',
                       'Payment instructions and deadline',
