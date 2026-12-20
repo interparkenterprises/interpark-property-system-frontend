@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { useGlobalPermissions } from '@/app/providers/PermissionsProvider'
 import { useAuth } from '@/context/AuthContext'
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext'
+import { DemandLetterGenerationDialog, useCanGenerateDemandLetter } from '@/components/tenant/DemandLetterGenerationDialog'
 import { TenantFinancialNavigation } from '@/components/tenant/TenantFinancialNavigation'
 import { WhatsAppSendButton } from '@/components/tenant/WhatsAppSendButton'
 import { Badge } from '@/components/ui/badge'
@@ -77,6 +78,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const { permissions, isAdmin, isManager, hasPermission } = useGlobalPermissions()
   const { refreshAccess, userId, canViewProperty } = useAuth()
   const [tenant, setTenant] = useState<Tenant | null>(null)
+  const canGenerate = useCanGenerateDemandLetter(tenant)
   const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id)
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
@@ -84,6 +86,8 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   const [query, setQuery] = useState('')
   const [demandLetterFilter, setDemandLetterFilter] = useState<DemandLetterFilter>('all')
   const [letterToSettle, setLetterToSettle] = useState<DemandLetter | null>(null)
+  const [letterToDelete, setLetterToDelete] = useState<DemandLetter | null>(null)
+  const [showDemandLetterGeneration, setShowDemandLetterGeneration] = useState(false)
   const [updatingLetterId, setUpdatingLetterId] = useState<string | null>(null)
   const statusUpdateInProgress = useRef(false)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -118,10 +122,10 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   } satisfies Record<TenantFinancialPageKind, boolean>)[kind]
   const canDownloadReceipt = isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_PAYMENT_RECEIPT)
 
-  function canUpdateDemandLetter(letter: DemandLetter) {
+  function canManageDemandLetter(letter: DemandLetter, permission: boolean) {
     if (isAdmin) return true
     if (isManager) return Boolean(userId && letter.property?.managerId === userId)
-    return permissions.demandLetters.canEdit && canViewProperty(letter.propertyId)
+    return permission && canViewProperty(letter.propertyId)
   }
 
   usePublishNotificationProperty('tenant', tenant?.id, tenant?.unit?.property, !loading && !error && tenant?.id === tenantId && canView, tenant?.unit?.propertyId)
@@ -203,7 +207,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   }, [demandLetterFilter, kind, query, rows])
 
   async function updateDemandLetterStatus(letter: DemandLetter, status: DemandLetterStatus) {
-    if (!canUpdateDemandLetter(letter) || status === letter.status || statusUpdateInProgress.current) return
+    if (!canManageDemandLetter(letter, permissions.demandLetters.canEdit) || status === letter.status || statusUpdateInProgress.current) return
     statusUpdateInProgress.current = true
     setUpdatingLetterId(letter.id)
     try {
@@ -224,7 +228,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   function renderDemandLetterStatus(letter: DemandLetter) {
     const label = demandLetterStatusLabels[letter.status]
     const badge = <Badge variant={statusAppearance(letter.status)}>{label}</Badge>
-    if (!canUpdateDemandLetter(letter)) return badge
+    if (!canManageDemandLetter(letter, permissions.demandLetters.canEdit)) return badge
 
     return (
       <DropdownMenu>
@@ -251,6 +255,35 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+    )
+  }
+
+  async function deleteDemandLetter(letter: DemandLetter) {
+    if (!canManageDemandLetter(letter, permissions.demandLetters.canDelete) || statusUpdateInProgress.current) return
+    statusUpdateInProgress.current = true
+    setUpdatingLetterId(letter.id)
+    try {
+      await demandLettersAPI.delete(letter.id)
+      setRows((current) => current.filter((row) => row.id !== letter.id))
+      setLetterToDelete(null)
+      toast.success(`Demand letter ${letter.letterNumber} deleted.`)
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : 'Unable to delete the demand letter')
+    } finally {
+      statusUpdateInProgress.current = false
+      setUpdatingLetterId(null)
+    }
+  }
+
+  function renderDemandLetterDelete(letter: DemandLetter) {
+    if (!canManageDemandLetter(letter, permissions.demandLetters.canDelete)) return null
+    return (
+      <Button type="button" size="sm" variant="outline" className="text-destructive hover:text-destructive"
+        aria-label={`Delete ${letter.letterNumber}`} disabled={updatingLetterId !== null}
+        onClick={() => setLetterToDelete(letter)}
+      >
+        <Trash2 className="size-4" aria-hidden="true" />
+      </Button>
     )
   }
 
@@ -408,6 +441,9 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
           {kind === 'demand-letters'
             ? <Button variant="outline" onClick={() => router.push(tenantDetailsHref)}><ArrowLeft className="size-4" />Tenant details</Button>
             : <TenantFinancialNavigation tenantId={tenantId} activePage={kind} />}
+          {kind === 'demand-letters' && tenant?.id === tenantId && canGenerate && (
+            <Button type="button" variant="primary" onClick={() => setShowDemandLetterGeneration(true)}>Generate</Button>
+          )}
         </>}
       />
 
@@ -433,10 +469,40 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
           ) : filteredRows.length === 0 ? (
             <EmptyState icon={FileText} title={meta.empty} description={kind === 'demand-letters' && (demandLetterFilter !== 'all' || query.trim()) ? 'No letters match the current filters.' : 'Records will appear here when they are available.'} />
           ) : (
-            <FinancialTable kind={kind} rows={filteredRows} tenant={tenant} busyId={busyId} receiptByInvoiceId={receiptByInvoiceId} canDownloadReceipt={canDownloadReceipt} canDelete={canDelete} canDownload={canDownload} canCreateInvoices={canCreateInvoices} canPayBillInvoices={canPayBillInvoices} onDownload={download} onDownloadReceipt={downloadReceipt} onDelete={remove} onPartialInvoice={openPartialInvoice} renderDemandLetterStatus={renderDemandLetterStatus} onPayBillInvoice={(invoice) => { setPayingBillInvoice(invoice); setBillPaymentAmount(String(Math.max(0, invoice.grandTotal - invoice.amountPaid))) }} />
+            <FinancialTable kind={kind} rows={filteredRows} tenant={tenant} busyId={busyId} receiptByInvoiceId={receiptByInvoiceId} canDownloadReceipt={canDownloadReceipt} canDelete={canDelete} canDownload={canDownload} canCreateInvoices={canCreateInvoices} canPayBillInvoices={canPayBillInvoices} onDownload={download} onDownloadReceipt={downloadReceipt} onDelete={remove} onPartialInvoice={openPartialInvoice} renderDemandLetterStatus={renderDemandLetterStatus} renderDemandLetterDelete={renderDemandLetterDelete} onPayBillInvoice={(invoice) => { setPayingBillInvoice(invoice); setBillPaymentAmount(String(Math.max(0, invoice.grandTotal - invoice.amountPaid))) }} />
           )}
         </CardContent>
       </Card>
+
+      {showDemandLetterGeneration && tenant?.id === tenantId && (
+        <DemandLetterGenerationDialog
+          tenant={tenant}
+          canGenerate={canGenerate}
+          onClose={() => setShowDemandLetterGeneration(false)}
+          onGenerated={() => {
+            setDemandLetterFilter('all')
+            setQuery('')
+            void load()
+          }}
+        />
+      )}
+
+      <Dialog open={Boolean(letterToDelete)} onOpenChange={(open) => {
+        if (!open && !statusUpdateInProgress.current) setLetterToDelete(null)
+      }}>
+        <DialogContent role="alertdialog">
+          <DialogHeader>
+            <DialogTitle>Delete demand letter?</DialogTitle>
+            <DialogDescription>This permanently deletes {letterToDelete?.letterNumber} from the tenant’s Demand Letters history. The underlying invoices and payments will remain unchanged.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={updatingLetterId !== null} onClick={() => setLetterToDelete(null)}>Cancel</Button>
+            <Button variant="destructive" loading={updatingLetterId !== null} disabled={!letterToDelete}
+              onClick={() => { if (letterToDelete) void deleteDemandLetter(letterToDelete) }}
+            >Delete demand letter</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(letterToSettle)} onOpenChange={(open) => {
         if (!open && !statusUpdateInProgress.current) setLetterToSettle(null)
@@ -479,7 +545,7 @@ export function TenantFinancialPage({ kind }: { kind: TenantFinancialPageKind })
   )
 }
 
-function FinancialTable({ kind, rows, tenant, busyId, receiptByInvoiceId, canDownloadReceipt, canDelete, canDownload, canCreateInvoices, canPayBillInvoices, onDownload, onDownloadReceipt, onDelete, onPartialInvoice, onPayBillInvoice, renderDemandLetterStatus }: {
+function FinancialTable({ kind, rows, tenant, busyId, receiptByInvoiceId, canDownloadReceipt, canDelete, canDownload, canCreateInvoices, canPayBillInvoices, onDownload, onDownloadReceipt, onDelete, onPartialInvoice, onPayBillInvoice, renderDemandLetterStatus, renderDemandLetterDelete }: {
   kind: TenantFinancialPageKind
   rows: Row[]
   tenant: Tenant | null
@@ -496,6 +562,7 @@ function FinancialTable({ kind, rows, tenant, busyId, receiptByInvoiceId, canDow
   onPartialInvoice: (report: PaymentReport) => void
   onPayBillInvoice: (invoice: BillInvoice) => void
   renderDemandLetterStatus: (letter: DemandLetter) => ReactNode
+  renderDemandLetterDelete: (letter: DemandLetter) => ReactNode
 }) {
   return (
     <Table>
@@ -532,6 +599,7 @@ function FinancialTable({ kind, rows, tenant, busyId, receiptByInvoiceId, canDow
                     <Button size="sm" variant="outline" onClick={() => onPayBillInvoice(row as BillInvoice)}>Record payment</Button>
                   )}
                   {canDownload && kind !== 'payment-reports' && <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => onDownload(row)} aria-label={`Download ${display.reference}`}><Download className="size-4" /></Button>}
+                  {kind === 'demand-letters' && renderDemandLetterDelete(row as DemandLetter)}
                   {kind === 'payment-reports' && canDownloadReceipt && ((row as PaymentReport).receiptUrl || (row as PaymentReport).receiptNumber) && (
                     <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => onDownloadReceipt(row as PaymentReport)}>Download receipt</Button>
                   )}
