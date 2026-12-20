@@ -1,4 +1,3 @@
-import type { DemandLetterObligations } from '@/types';
 import axios from 'axios';
 import { requireComprehensiveTenantReport } from '@/lib/releaseFeatures';
 import { 
@@ -3583,18 +3582,6 @@ export const activationsAPI = {
 
 // Demand Letters API
 export const demandLettersAPI = {
-  getObligations: async (tenantId: string, signal?: AbortSignal): Promise<DemandLetterObligations> => {
-    try {
-      const response = await api.get<{ data: DemandLetterObligations }>(
-        `/demand-letters/overdue-invoices/${encodeURIComponent(tenantId)}`,
-        { params: { purpose: 'demand-letter' }, signal },
-      );
-      return response.data.data;
-    } catch (error) {
-      return handleApiError(error);
-    }
-  },
-
   // Generate a new demand letter
   generate: async (data: GenerateDemandLetterRequest): Promise<DemandLetter> => {
     try {
@@ -3616,7 +3603,7 @@ export const demandLettersAPI = {
   },
 
   // Auto-generate demand letter for a tenant
-  autoGenerate: async (tenantId: string, data?: { demandPeriod?: string; notes?: string; expectedObligations?: Array<{ id: string; balance: number }> }): Promise<DemandLetter> => {
+  autoGenerate: async (tenantId: string, data?: { demandPeriod?: string; notes?: string }): Promise<DemandLetter> => {
     try {
       const response = await api.post(`/demand-letters/auto-generate/${tenantId}`, data || {});
       

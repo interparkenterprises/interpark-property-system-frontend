@@ -7,14 +7,12 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
 import { Tenant, Invoice, InvoiceStatus, PaymentReport, PaymentPreview, CreatePaymentReportResponse, PaymentStatus, BillInvoice, PaymentPolicy, DemandLetter, CreatePaymentReportRequest, TenantLeftReason } from '@/types';
-import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI, ApiError } from '@/lib/api';
+import { tenantsAPI, invoicesAPI, paymentsAPI, billInvoicesAPI, demandLettersAPI } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog,  DialogContent,  DialogDescription,  DialogFooter,  DialogHeader,  DialogTitle,} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { downloadBlob as saveBlob } from '@/lib/documentDownload';
 import { Switch } from '@/components/ui/Switch';
 import { toast } from 'sonner';
 import { formatDateToOrdinal } from '@/lib/dateUtils';
@@ -22,7 +20,7 @@ import { useGlobalPermissions } from '@/app/providers/PermissionsProvider';
 import { useTenantReportDownload } from '@/hooks/useTenantReportDownload';
 import type { TenantReport } from '@/lib/tenantReportDownload';
 import { canViewTenantFinancialPage } from '@/lib/tenantFinancialAccess';
-import { PermissionCode, type DemandLetterObligations } from '@/types';
+import { PermissionCode } from '@/types';
 import { AttachmentSection } from '@/components/tenant/AttachmentSection';
 import { useBreadcrumbOverride, useBreadcrumbRouteTrail } from '@/components/layout/BreadcrumbContext';
 import { Badge } from '@/components/ui/badge';
@@ -45,9 +43,6 @@ const reportOptions: { id: TenantReport; label: string; description: string }[] 
   { id: 'comprehensive', label: 'Comprehensive Tenant Payment Report', description: 'Combined rent and utility financial history' },
 ];
 
-type DemandLetterPreview = { data: DemandLetterObligations } | { error: string } | null;
-
-const demandInvoiceDateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Africa/Nairobi' });
 const demandPeriodOptions = ['7 days', '14 days', '21 days'];
 const initialDemandLetterForm = { demandPeriod: demandPeriodOptions[0], notes: '' };
 
@@ -169,35 +164,8 @@ export default function TenantDetailPage() {
   });
 
   const [demandLetterForm, setDemandLetterForm] = useState(initialDemandLetterForm);
-  const [demandLetterPreview, setDemandLetterPreview] = useState<DemandLetterPreview>(null);
-  const [demandPreviewAttempt, setDemandPreviewAttempt] = useState(0);
 
   const tenantId = params.id as string;
-  useEffect(() => {
-    if (!showDemandLetterDialog) return;
-    const controller = new AbortController();
-    void demandLettersAPI.getObligations(tenantId, controller.signal).then((data) => {
-      if (controller.signal.aborted) return;
-      if (!Array.isArray(data?.obligations) || !Number.isFinite(data.totalOutstanding)) {
-        setDemandLetterPreview({ error: 'The server did not return the eligible invoices. Please retry.' });
-        return;
-      }
-      setDemandLetterPreview({ data });
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) {
-        setDemandLetterPreview({ error: error instanceof Error ? error.message : 'Unable to load eligible invoices.' });
-      }
-    });
-    return () => controller.abort();
-  }, [showDemandLetterDialog, tenantId, demandPreviewAttempt]);
-
-  const refreshDemandLetterPreview = () => {
-    setDemandLetterPreview(null);
-    setDemandPreviewAttempt((attempt) => attempt + 1);
-  };
-
-  const demandLetterObligations = demandLetterPreview && 'data' in demandLetterPreview ? demandLetterPreview.data : null;
-
   const { downloadReport, downloadingReport } = useTenantReportDownload(tenantId, tenant?.id);
   const billingPeriods = useMemo(() => {
     if (!tenant?.rentStart) return [];
@@ -667,8 +635,6 @@ export default function TenantDetailPage() {
       return;
     }
 
-    if (!demandLetterObligations?.obligations.length) return;
-
     try {
       setGeneratingDemandLetter(true);
       toast.loading('Generating demand letter...');
@@ -676,7 +642,6 @@ export default function TenantDetailPage() {
       const demandLetter = await demandLettersAPI.autoGenerate(tenantId, {
         demandPeriod: demandLetterForm.demandPeriod,
         notes: demandLetterForm.notes.trim() || undefined,
-        expectedObligations: demandLetterObligations.obligations.map(({ id, balance }) => ({ id, balance })),
       });
       
       toast.dismiss();
@@ -684,19 +649,13 @@ export default function TenantDetailPage() {
       setShowDemandLetterDialog(false);
       fetchDemandLetters();
       
-      if (demandLetter.documentUrl && (isAdmin || isManager || hasPermission(PermissionCode.DOWNLOAD_DEMAND_LETTER))) {
-        try {
-          saveBlob(await demandLettersAPI.downloadPDF(demandLetter.id), `${demandLetter.letterNumber}.pdf`);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unable to download the stored PDF.';
-          toast.error(`Demand letter was saved. ${message}`);
-        }
+      if (demandLetter.documentUrl) {
+        await demandLettersAPI.downloadPDF(demandLetter.id);
       }
     } catch (error) {
       console.error('Error generating demand letter:', error);
       toast.dismiss();
       toast.error(error instanceof Error ? error.message : 'Failed to generate demand letter');
-      if (error instanceof ApiError && error.statusCode === 409) refreshDemandLetterPreview();
     } finally {
       setGeneratingDemandLetter(false);
     }
@@ -951,7 +910,6 @@ export default function TenantDetailPage() {
       ),
       onClick: () => {
         setDemandLetterForm(initialDemandLetterForm);
-        setDemandLetterPreview(null);
         setShowDemandLetterDialog(true);
       },
       variant: 'danger',
@@ -1906,47 +1864,39 @@ export default function TenantDetailPage() {
             <DialogTitle>Generate Demand Letter</DialogTitle>
             <DialogDescription>
               Create a demand letter for {tenant.fullName}
-              {tenant.unit?.unitNo ? ` · Unit ${tenant.unit.unitNo}` : ''} using the eligible overdue rent and bill balances below.
+              {tenant.unit?.unitNo ? ` · Unit ${tenant.unit.unitNo}` : ''} using the existing overdue invoice calculation.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
             <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
               <div className="min-w-0 space-y-4">
-                <section className="rounded-lg border border-border p-4" aria-labelledby="demand-generation-heading">
-                  <h3 id="demand-generation-heading" className="text-sm font-semibold text-foreground">Overdue invoices included</h3>
-                  {!demandLetterPreview && <p role="status" className="mt-3 text-sm text-muted-foreground">Loading eligible invoices…</p>}
-                  {demandLetterPreview && 'error' in demandLetterPreview && (
-                    <div className="mt-3 space-y-2">
-                      <p role="alert" className="text-sm text-destructive">{demandLetterPreview.error}</p>
-                      <Button type="button" variant="outline" size="sm" onClick={refreshDemandLetterPreview}>Retry</Button>
-                    </div>
-                  )}
-                  {demandLetterObligations && (demandLetterObligations.obligations.length ? (
-                    <>
-                      <Table className="mt-2">
-                        <TableHeader><TableRow>
-                          <TableHead>Invoice</TableHead>
-                          <TableHead>Issue date</TableHead>
-                          <TableHead className="text-right">Balance</TableHead>
-                        </TableRow></TableHeader>
-                        <TableBody>{demandLetterObligations.obligations.map((invoice) => (
-                          <TableRow key={invoice.id}>
-                            <TableCell className="whitespace-normal">
-                              <p className="font-medium">{invoice.invoiceNumber}</p>
-                              <p className="text-xs text-muted-foreground">{invoice.kind === 'rent' ? 'Rent' : 'Bill'}</p>
-                            </TableCell>
-                            <TableCell>{demandInvoiceDateFormat.format(new Date(invoice.issueDate))}</TableCell>
-                            <TableCell className="text-right tabular-nums">{formatExactKes(invoice.balance)}</TableCell>
-                          </TableRow>
-                        ))}</TableBody>
-                      </Table>
-                      <p className="mt-3 flex flex-wrap justify-between gap-2 text-sm font-semibold">
-                        <span>Total outstanding</span>
-                        <span className="tabular-nums">{formatExactKes(demandLetterObligations.totalOutstanding)}</span>
+                <section className="rounded-lg border border-border bg-muted/20 p-4" aria-labelledby="demand-generation-heading">
+                  <div className="flex items-start gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-warning/10 text-warning" aria-hidden="true">
+                      <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0">
+                      <h3 id="demand-generation-heading" className="text-sm font-semibold text-foreground">Automatic generation</h3>
+                      <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                        The system will fetch this tenant&apos;s overdue invoices and calculate the total outstanding amount automatically.
                       </p>
-                    </>
-                  ) : <p className="mt-3 text-sm text-muted-foreground">No eligible overdue invoice balance found.</p>)}
+                      {(isAdmin || isManager || permissions.demandLetters.canView) && (
+                        <Button
+                          onClick={handleViewOverdueInvoices}
+                          variant="link"
+                          size="sm"
+                          disabled={loadingOutstanding}
+                          loading={loadingOutstanding}
+                          className="mt-3"
+                        >
+                          View overdue invoices
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </section>
 
                 <section className="rounded-lg border border-border p-4" aria-labelledby="demand-contents-heading">
@@ -2008,6 +1958,7 @@ export default function TenantDetailPage() {
                   <h3 id="demand-reminders-heading" className="text-sm font-semibold text-foreground">Before you generate</h3>
                   <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                     <li>The demand letter will be saved to the tenant documents.</li>
+                    <li>A notification will be sent to the tenant.</li>
                     <li>The generated letter will be available under Demand Letters.</li>
                     <li>The letter will use the current date.</li>
                   </ul>
@@ -2027,7 +1978,7 @@ export default function TenantDetailPage() {
             {(isAdmin || isManager || permissions.demandLetters.canCreate) && (
               <Button
                 onClick={handleGenerateDemandLetter}
-                disabled={generatingDemandLetter || !demandLetterObligations?.obligations.length}
+                disabled={generatingDemandLetter}
                 variant="destructive"
                 loading={generatingDemandLetter}
               >
