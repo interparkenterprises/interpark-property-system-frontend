@@ -1,13 +1,11 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Bell, Check, Droplet, Eye, FileText, Mail, MailOpen, Zap } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DetailItem, DetailList } from '@/components/ui/detail-list'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
@@ -15,8 +13,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { canPreviewMockNotification } from '@/lib/notifications/mock'
-import { notificationCategories, type NotificationEvent, type NotificationReadState, type PropertyScope } from '@/lib/notifications/model'
+import {
+  notificationCategories,
+  notificationDocumentHref,
+  type NotificationEvent,
+  type NotificationReadState,
+  type PropertyScope,
+} from '@/lib/notifications/model'
 
 const icons = { rent: FileText, water: Droplet, electricity: Zap }
 const frequencies = { MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', ANNUAL: 'Annual' }
@@ -32,6 +35,15 @@ function billingPeriod(event: NotificationEvent) {
   const start = month.format(new Date(event.billingPeriodStart))
   const end = month.format(new Date(event.billingPeriodEnd))
   return start === end ? start : `${start} – ${end}`
+}
+
+/**
+ * The document's real destination. The tenant financial routes are keyed by the
+ * TENANT id (/properties/{tenantId}/tenant-details/{section}) — never the
+ * property id, and never a second id segment.
+ */
+function documentHref(event: NotificationEvent) {
+  return notificationDocumentHref(event)
 }
 
 function NotificationItem({ event, isRead, onReadChange, onView }: {
@@ -52,11 +64,11 @@ function NotificationItem({ event, isRead, onReadChange, onView }: {
       <div className="min-w-0 space-y-1">
         <div className="flex items-start gap-2">
           {!isRead && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
-          <p className={cn('min-w-0 flex-1 break-words text-sm leading-snug', isRead ? 'font-medium' : 'font-semibold')}>
+          <p className={cn('min-w-0 flex-1 wrap-break-word text-sm leading-snug', isRead ? 'font-medium' : 'font-semibold')}>
             {notificationTitle(event)}<span className="sr-only">, {isRead ? 'read' : 'unread'}</span>
           </p>
         </div>
-        <p className="break-words text-xs leading-relaxed text-muted-foreground">{event.tenantName} · {event.unitReference}</p>
+        <p className="wrap-break-word text-xs leading-relaxed text-muted-foreground">{event.tenantName} · {event.unitReference}</p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span>{billingPeriod(event)}</span>
           <time dateTime={event.createdAt} title={date.format(new Date(event.createdAt))}>
@@ -82,65 +94,16 @@ function NotificationItem({ event, isRead, onReadChange, onView }: {
   )
 }
 
-function MockDocumentPreview({ event, onClose, onShown }: {
-  event: NotificationEvent
-  onClose: () => void
-  onShown: (id: string) => void
-}) {
-  const shown = useRef(false)
-  useEffect(() => {
-    if (shown.current) return
-    shown.current = true
-    onShown(event.id)
-  }, [event.id, onShown])
-  const section = notificationCategories[event.type].section
-
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="max-w-xl" onKeyDown={(event) => {
-        if (event.key !== 'Tab') return
-        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
-        const first = buttons.item(0)
-        const last = buttons.item(buttons.length - 1)
-        const active = document.activeElement
-        if (event.shiftKey ? active === first || active === event.currentTarget : active === last) {
-          event.preventDefault()
-          const target = event.shiftKey ? last : first
-          target?.focus()
-        }
-      }}>
-        <DialogHeader>
-          <DialogTitle>Invoice preview</DialogTitle>
-          <DialogDescription>Demo document for review only. This invoice was never issued.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4 px-5 py-4">
-          <p className="break-words text-xs text-muted-foreground">{event.propertyName} / Tenants / {event.tenantName} / {section}</p>
-          <section aria-label="Demo invoice details" className="space-y-3 rounded-md border border-border bg-background p-4">
-            <Badge variant="outline">Demo document</Badge>
-            <h3 className="text-base font-semibold">{notificationTitle(event).replace(/ generated$/, '')}</h3>
-            <Separator />
-            <DetailList>
-              <DetailItem label="Reference">{event.documentReference}</DetailItem>
-              <DetailItem label="Tenant">{event.tenantName}</DetailItem>
-              <DetailItem label="Unit">{event.unitReference}</DetailItem>
-              <DetailItem label="Billing period">{billingPeriod(event)}</DetailItem>
-              <DetailItem label="Generated">{date.format(new Date(event.createdAt))}</DetailItem>
-            </DetailList>
-          </section>
-        </div>
-        <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Close preview</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 export type NotificationInboxProps = {
   property: PropertyScope
   events: readonly NotificationEvent[]
   read: NotificationReadState
   onRead: (ids: readonly string[], isRead: boolean) => void
   status?: 'ready' | 'loading' | 'error'
-  demo?: boolean
+  /** Called when the panel opens, and from the error state's Try again. */
+  onRefresh?: () => void
+  /** Override the default navigation (used by the catalogue showcase). */
+  onView?: (event: NotificationEvent) => void
 }
 
 export function NotificationBellButton({ unreadCount, ...props }: React.ComponentProps<typeof Button> & { unreadCount: number }) {
@@ -157,27 +120,22 @@ export function NotificationBellButton({ unreadCount, ...props }: React.Componen
   )
 }
 
-export function NotificationInbox({ property, events, read, onRead, status = 'ready', demo = false }: NotificationInboxProps) {
+export function NotificationInbox({
+  property, events, read, onRead, status = 'ready', onRefresh, onView,
+}: NotificationInboxProps) {
   const titleId = useId()
+  const router = useRouter()
   const trigger = useRef<HTMLButtonElement>(null)
   const unreadTab = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('all')
-  const [previewId, setPreviewId] = useState<string | null>(null)
-  const preview = events.find((event) => event.id === previewId && event.propertyId === property.id)
   const unread = status === 'ready' ? events.filter((event) => !read[event.id]) : []
-  const closePreview = () => {
-    setPreviewId(null)
-    trigger.current?.focus()
-  }
 
   const view = (event: NotificationEvent) => {
-    if (!demo || !canPreviewMockNotification(event, property.id)) {
-      toast.error('Unable to open this demo invoice preview.')
-      return
-    }
     setOpen(false)
-    setPreviewId(event.id)
+    onRead([event.id], true)
+    if (onView) onView(event)
+    else router.push(documentHref(event))
   }
 
   const renderList = (list: readonly NotificationEvent[], unreadOnly = false) => {
@@ -200,7 +158,7 @@ export function NotificationInbox({ property, events, read, onRead, status = 're
 
   return (
     <TooltipProvider>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) onRefresh?.() }}>
         <Tooltip>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild><NotificationBellButton ref={trigger} unreadCount={unread.length} /></PopoverTrigger>
@@ -208,15 +166,13 @@ export function NotificationInbox({ property, events, read, onRead, status = 're
           <TooltipContent>Property notifications</TooltipContent>
         </Tooltip>
         <PopoverContent align="end" collisionPadding={12} aria-labelledby={titleId}
-          onCloseAutoFocus={(event) => { if (preview) event.preventDefault() }}
-          className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(25rem,calc(100vw-1.5rem))] flex-col p-0">
+          className="flex max-h-(--radix-popover-content-available-height) w-[min(25rem,calc(100vw-1.5rem))] flex-col p-0">
           <div className="flex flex-wrap items-start justify-between gap-2 px-4 pb-3 pt-4">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id={titleId} className="text-base font-semibold">Notifications</h2>
-                {demo && <Badge variant="outline">Demo</Badge>}
               </div>
-              <p className="mt-1 break-words text-sm text-muted-foreground">{property.name}</p>
+              <p className="mt-1 wrap-break-word text-sm text-muted-foreground">{property.name}</p>
             </div>
             <Button type="button" variant="ghost" size="sm" disabled={!unread.length} onClick={() => {
               if (tab === 'unread') unreadTab.current?.focus()
@@ -231,7 +187,12 @@ export function NotificationInbox({ property, events, read, onRead, status = 're
               <Skeleton className="h-16 w-full" />
             </div>
           ) : status === 'error' ? (
-            <EmptyState className="m-3 min-h-32 py-6" title="Unable to load notifications." description="Close the panel and try again." />
+            <div className="space-y-3 p-4">
+              <EmptyState className="min-h-32 py-6" title="Unable to load notifications."
+                description="Check your connection, then try again." />
+              <Button type="button" variant="outline" size="sm" className="w-full"
+                onClick={() => onRefresh?.()}>Try again</Button>
+            </div>
           ) : (
             <Tabs value={tab} onValueChange={setTab} className="min-h-0 gap-0">
               <TabsList className="mx-3 my-2 self-start" aria-label="Notification filters">
@@ -249,8 +210,6 @@ export function NotificationInbox({ property, events, read, onRead, status = 're
           )}
         </PopoverContent>
       </Popover>
-      {preview && <MockDocumentPreview key={preview.id} event={preview} onClose={closePreview}
-        onShown={(id) => onRead([id], true)} />}
     </TooltipProvider>
   )
 }

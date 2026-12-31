@@ -89,6 +89,25 @@ export function updateReadState(
 
 export type WorkspaceEntity = 'property' | 'unit' | 'tenant'
 
+/**
+ * The single source of truth for a notification's destination.
+ *
+ * The tenant financial routes live at /properties/[id]/tenant-details/[section]
+ * where [id] is the TENANT id — TenantFinancialPage reads params.id and calls
+ * tenantsAPI.getById() with it. Never put the property id in the URL here, and
+ * never add a second id segment: that produces
+ * /properties/{propertyId}/tenant-details/{tenantId}/{section}, which matches
+ * no route and 404s.
+ */
+export function notificationDocumentHref(
+  event: Pick<NotificationEvent, 'type' | 'tenantId'>,
+): string {
+  const section = notificationCategories[event.type].documentType === 'rent-invoice'
+    ? 'invoices'
+    : 'bill-invoices'
+  return `/properties/${event.tenantId}/tenant-details/${section}`
+}
+
 export function notificationRoute(pathname: string): { entity: WorkspaceEntity; id: string } | null {
   const segments = pathname.split('/').filter(Boolean)
   const [root, id, section, document, ...rest] = segments
