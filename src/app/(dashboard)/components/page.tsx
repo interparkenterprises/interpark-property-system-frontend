@@ -1,7 +1,6 @@
 'use client'
 
 import { releaseFeatures } from '@/lib/releaseFeatures'
-import { notificationDemoEnabled } from '@/lib/notifications/mock'
 import { NotificationShowcase } from '@/components/notifications/NotificationShowcase'
 import { useState } from 'react'
 import { ArrowRight, Building2, CirclePlus, FileText, Home, Inbox, Save, Search, UserRound } from 'lucide-react'
@@ -129,7 +128,7 @@ export default function ComponentsPage() {
         actions={<Button><CirclePlus className="h-4 w-4" />Example action</Button>}
       />
 
-      {process.env.NODE_ENV === 'development' && releaseFeatures.propertyNotifications && notificationDemoEnabled && (
+      {process.env.NODE_ENV === 'development' && releaseFeatures.propertyNotifications  && (
       <ShowcaseSection title="Property notifications" description="Open a bell to review its state. Use the header theme toggle to view the examples in light or dark mode.">
         <NotificationShowcase />
       </ShowcaseSection>
@@ -264,7 +263,7 @@ export default function ComponentsPage() {
               <CardDescription>Collected and outstanding rent for the last six months.</CardDescription>
             </CardHeader>
             <CardContent>
-              <ChartContainer config={collectionConfig} className="h-[280px] w-full aspect-auto">
+              <ChartContainer config={collectionConfig} className="h-70 w-full aspect-auto">
                 <AreaChart accessibilityLayer data={collectionData} margin={{ left: 8, right: 8 }}>
                   <defs>
                     <linearGradient id="fillCollected" x1="0" y1="0" x2="0" y2="1">
@@ -310,7 +309,7 @@ export default function ComponentsPage() {
               <CardDescription>Occupied and vacant units over the last six months.</CardDescription>
             </CardHeader>
             <CardContent>
-              <ChartContainer config={occupancyConfig} className="h-[280px] w-full aspect-auto">
+              <ChartContainer config={occupancyConfig} className="h-70 w-full aspect-auto">
                 <AreaChart accessibilityLayer data={occupancyData} margin={{ left: 8, right: 8 }}>
                   <defs>
                     <linearGradient id="fillOccupied" x1="0" y1="0" x2="0" y2="1">
